@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./helpers";
 
 test("home page renders with security headers", async ({ page }) => {
   const response = await page.goto("/");

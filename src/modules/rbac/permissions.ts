@@ -62,6 +62,7 @@ export const PERMISSIONS = {
   "role.manage": { group: "People", label: "Manage roles and permissions" },
 
   // Site
+  "dashboard.access": { group: "Site", label: "Open the admin dashboard" },
   "seo.manage": { group: "Site", label: "Manage SEO" },
   "redirect.manage": { group: "Site", label: "Manage redirects" },
   "theme.edit": { group: "Site", label: "Edit theme drafts" },

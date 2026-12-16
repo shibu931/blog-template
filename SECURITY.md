@@ -41,9 +41,21 @@ Report vulnerabilities privately to the project owner. Do not open public issues
 | Audit | Sign-up/in, password change/reset, reset-link issue, session revocation, role change, suspension, settings changes — written in the same transaction as the change where applicable. | `src/modules/audit` | integration |
 | Proxy | `/admin`, `/account`: optimistic redirect without cookie + cookie max-age refresh. Never used for authorization. | `src/proxy.ts` | e2e |
 
+### Phase 3 — Admin dashboard shell
+
+| Area | Control | Where | Tested |
+|---|---|---|---|
+| CSP (signed-in areas) | `/admin` and `/account` get a per-request 128-bit nonce: `script-src 'self' 'nonce-…' 'strict-dynamic'` (no `'unsafe-inline'`/`'unsafe-eval'` in production), `frame-ancestors 'none'`. The policy is passed on the request so Next stamps its scripts, and on the response. The baseline policy is not also sent there (two CSP headers would both apply). Both areas render per request (no prerendered shell could carry the nonce). | `src/proxy.ts`, `src/lib/csp.ts`, `next.config.ts`, `instant = false` layouts | unit + e2e (nonce on every script, fresh per request, no violations, single header) |
+| Dashboard access | `dashboard.access` permission (Super Admin, Admin, Moderator, Author). Every admin page calls `requireAdminPage(...permissions)` itself; the layout check only shapes the UI. Missing page permission → 404 (existence not disclosed). | `src/app/admin/_lib/guard.ts` | unit (nav per role) + e2e |
+| Admin read models | Query functions check permissions themselves (`user.read`, `audit.read`), so a page cannot forget. URL state is parsed with lenient Zod schemas; search text is regex-escaped; cursors are validated (field-bound, typed, ObjectId) and fall back to page 1 when tampered. | `src/modules/{users,audit}/queries.ts`, `src/lib/search-params.ts`, `src/server/db/pagination.ts` | integration |
+| Notifications | Only created by server code (no action lets a user notify someone). Mark-read touches only the caller's own notifications. Links are kept only when they are same-site paths. | `src/modules/notifications` | integration |
+| Data exposure | Admin tables use DTOs (no password hashes); reset links are shown once and never stored in plain text. | `toUserDTO`, user detail page | integration |
+
 ### Known limitations (tracked)
 
-- **Public-page CSP allows `'unsafe-inline'` scripts**, because nonces force dynamic rendering of cached pages. Mitigation: public pages never render unsanitized HTML (Phase 5/7). `/admin` and `/account` get a strict nonce CSP in Phase 3.
+- **Public-page CSP allows `'unsafe-inline'` scripts**, because nonces force dynamic rendering of cached pages. Mitigation: public pages never render unsanitized HTML (Phase 5/7). `/admin` and `/account` have the strict nonce CSP (Phase 3).
+- **Styles allow `'unsafe-inline'` everywhere**: Radix/shadcn set inline `style` attributes and sonner injects a `<style>` element; a nonce cannot cover style attributes. Scripts are what the nonce protects; style injection is far less dangerous.
+- **Client IP comes from `x-forwarded-for`** (first entry), as Vercel's edge sets it. Per-IP rate limits, lockouts and IP hashes rely on it. Self-hosting requires a reverse proxy that overwrites (not appends to) this header; without one, clients can forge it to evade per-IP limits. Per-identifier lockout still applies.
 - **Sign-up reveals whether an email/username is taken** (unavoidable without email verification); mitigated by per-IP sign-up rate limits.
 - **Role permission changes take up to 30 s** to reach other server instances (in-process role cache).
 - **No email verification / OTP** by product decision (ARCHITECTURE.md §16.2). Consequences: email addresses are unverified; there is no email-based password reset (admin-issued single-use reset links instead); sign-up abuse is limited by rate limits and bot checks, not email confirmation.

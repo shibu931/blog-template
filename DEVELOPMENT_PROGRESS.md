@@ -1,7 +1,7 @@
 # Development Progress
 
 ## Current phase
-**Phase 2 — Authentication & RBAC: complete (2026-12-16).** Next: Phase 3 — Admin dashboard shell (awaiting go-ahead).
+**Phase 3 — Admin dashboard shell: complete (2026-12-16).** Next: Phase 4 — Content core (awaiting go-ahead).
 
 ## Completed
 
@@ -30,6 +30,26 @@
 | 2026-12-16 | 2 | Audit log module; typed settings module (`auth.registrationOpen`) |
 | 2026-12-16 | 2 | UI: /sign-in, /sign-up, /reset-password, /account (profile), /account/security (password, sessions); shared RHF+Zod form hook |
 | 2026-12-16 | 2 | Scripts: seed, create-super-admin, user:reset-password |
+| 2026-12-16 | 2 | Committed as `b8277bd` |
+| 2026-12-16 | 3 | Strict per-request nonce CSP for /admin and /account (proxy.ts); the baseline CSP is no longer sent there; both areas render per request (`instant = false` layouts) |
+| 2026-12-16 | 3 | `dashboard.access` permission (Super Admin, Admin, Moderator, Author); layout + per-page guards (`requireAdminPage`, missing permission → 404) |
+| 2026-12-16 | 3 | Admin shell: collapsible sidebar (icon rail; sheet on mobile), permission-filtered nav, breadcrumbs, command palette (Ctrl/⌘ K), notifications bell, profile menu |
+| 2026-12-16 | 3 | Shared UI: DataTable (URL-driven, cursor pagination, sortable headers, responsive columns), toolbar (debounced search + filters), DateRangePicker (UTC days, presets), StatCard (change vs a named period), daily column chart (tooltip + table view), PageHeader, EmptyState, RelativeTime; loading/error/not-found states |
+| 2026-12-16 | 3 | Keyset pagination helper (`src/server/db/pagination.ts`) |
+| 2026-12-16 | 3 | Notifications module (model, service, mark-read action); role changes and reinstatements notify the user |
+| 2026-12-16 | 3 | Pages: Overview (real user/session/audit figures + sign-ups chart; traffic shows an honest empty state), Users list + detail (role, suspend/reinstate, reset link, sign out everywhere, recent activity), Audit log (filters, date range), Settings (registration), Notifications |
+| 2026-12-16 | 3 | Full jsx-a11y recommended lint rules; card titles can render as headings |
+
+## Files created / modified in Phase 3
+
+- Modules: `src/modules/notifications/**` (new); `users/{queries,service,schemas,model,index}.ts`; `audit/{queries,index}.ts`; `settings/actions.ts`; `rbac/{permissions,system-roles}.ts`
+- Server: `src/server/db/pagination.ts`, `src/server/db/all-models.ts`
+- Lib: `src/lib/{csp,search-params,date-range,format}.ts`
+- App: `src/proxy.ts`, `src/app/admin/**` (layout, pages, `_components`, `_lib`), `src/app/account/layout.tsx`
+- UI: `src/components/shared/{page-header,empty-state,stat-card,date-range-picker,relative-time}.tsx`, `src/components/shared/data-table/*`, `src/components/shared/charts/daily-column-chart.tsx`; shadcn `sidebar, sheet, dropdown-menu, command, dialog, popover, calendar, breadcrumb, select, switch, tooltip, avatar, chart, skeleton, textarea, scroll-area, input-group`; `card.tsx` (`as` prop); `src/hooks/use-mobile.ts` (rewritten with useSyncExternalStore); `src/components/shared/skeleton.tsx` removed in favour of the shadcn one
+- Config: `next.config.ts` (baseline CSP excludes /admin and /account; Permissions-Policy cleanup), `eslint.config.mjs` (jsx-a11y recommended)
+- Tests: `tests/unit/{search-params,date-range,csp,admin-nav,format}.test.ts`, `tests/integration/{pagination,admin}.test.ts`, `tests/integration/actions.test.ts` (new actions), `tests/e2e/{admin,csp}.spec.ts`, `tests/e2e/{helpers,fixtures}.ts`, `tests/e2e/start-server.ts` (seeded test Super Admin)
+- Docs: all
 
 ## Files created / modified in Phase 2
 
@@ -55,6 +75,13 @@
 
 ## Tests completed
 
+| Suite (Phase 3) | Result |
+|---|---|
+| `npm run typecheck`, `npm run lint` (now incl. jsx-a11y recommended) | ✔ |
+| `npm test` — 21 files, **216 tests** (adds: keyset pagination forward/backward/ties/tampered cursors, users and audit queries incl. permission refusals, stats zero-fill, notification ownership and link sanitizing, settings and notification actions, CSP builders, nav filtering per role, URL/date-range parsing, formatting) | ✔ |
+| `npm run test:e2e` — **16 tests** (adds: nonce on every script, no CSP violations, fresh nonce per request; public baseline CSP; no dashboard for registered users; full shell for Super Admin incl. chart table view and command palette; role change → notification → nav and page access change; 360 px layout with sheet sidebar and no horizontal overflow) | ✔ |
+| `npm run build` | ✔ (/admin/** and /account/** dynamic) |
+
 | Suite (Phase 2) | Result |
 |---|---|
 | `npm run typecheck`, `npm run lint` | ✔ |
@@ -72,20 +99,18 @@ Spec scenarios covered so far: **2** (moderator cannot access Super Admin settin
 | `npm run build` (no env vars present) | ✔ |
 | `npm run test:e2e` — 4 smoke tests (home + headers, cron 401, health degraded without DB, 404) | ✔ |
 
-## Pending tasks — Phase 3 (Admin dashboard shell)
+## Pending tasks — Phase 4 (Content core)
 
-- [ ] /admin layout: collapsible sidebar (permission-filtered), topbar, breadcrumbs, profile menu, command palette
-- [ ] Strict nonce CSP for /admin and /account via proxy.ts
-- [ ] Shared DataTable (server pagination/sort/filter, cursor-based), DateRangePicker, StatCard, chart wrappers, empty/skeleton/error states
-- [ ] Overview page bound to real data (content counts arrive with Phase 4; analytics tiles show empty states until Phase 9)
-- [ ] Notifications bell backed by the notifications collection
-- [ ] Minimal users list + user detail (role change, suspend, reset link, revoke sessions) using the Phase 2 actions
-- [ ] Settings page for `auth.registrationOpen`
+- [ ] posts, postRevisions, categories (tree, cycle prevention, ordering), tags
+- [ ] Workflow state machine + settings; CRUD; revisions list/compare/restore
+- [ ] Scheduling job; slug history → redirects; audit logging
+- [ ] Admin: posts/categories/tags tables (reuse DataTable), content counts on Overview, command-palette content search
+- [ ] Evaluate Vercel Workflow vs the Mongo queue for scheduled publishing (ARCHITECTURE.md §16.5)
+- [ ] Spec tests 1, 3, 4, 9
 
 ## Known bugs / limitations
 
-- **Intermittent Vitest start-up failure (dev only):** twice, the first `vitest run` right after `prettier --write` reformatted many files failed every suite with "Vitest failed to find the current suite" from `tests/support/setup-env.ts`; an immediate rerun passed and it could not be reproduced by touching files. No production impact. If it appears in CI, investigate Vite transform caching on Windows.
-- None open.
+- **Intermittent Vitest start-up failure (dev only, open):** occasionally every suite fails before running any test, with "Vitest failed to find the current suite" at `tests/support/setup-env.ts` (or, with that hook removed, "Cannot read properties of undefined (reading 'config')" at the first `describe`), meaning test files see a second instance of the `vitest` module. Seen 3 times, always within a minute or two of creating or bulk-editing files; reruns then pass. Ruled out: Vitest's module cache (it still failed once with `fsModuleCache` off), drive-letter casing of the working directory, editor test extensions, duplicate `vitest` installs. Not reproducible on demand (11 targeted attempts passed). No production impact. Workaround: rerun. If it appears in CI, capture `DEBUG=vite:*` output.
 - By design (tracked in SECURITY.md): public-page CSP allows inline scripts; no email verification/OTP.
 - Not yet configured by the owner: Atlas connection string in `.env.local` / Vercel, external cron pinger.
 
@@ -102,10 +127,14 @@ Spec scenarios covered so far: **2** (moderator cannot access Super Admin settin
 | A7 | Theme = Zod-validated JSON + component registry; no user JS/CSS | Planned (Phase 7) |
 | A8 | All mutations through `defineAction` | Implemented + enforced by test |
 | A9 | Lazy model accessors (`defineModel`) so imports never connect; builds need no DB | Implemented |
-| A10 | Baseline CSP on public pages; strict nonce CSP on /admin, /account | Baseline implemented; nonce in Phase 3 |
+| A10 | Baseline CSP on public pages; strict nonce CSP on /admin, /account | Implemented (e2e-verified) |
 | A11 | No global `sanitizeFilter`; Zod-to-primitives at boundaries | Implemented (policy) |
 | A12 | Own password + session auth, no verification/OTP/OAuth (D2) | Implemented |
 | A14 | Module public entries: index (server), shared, actions, components | Implemented (lint) |
 | A15 | `sessions` as a separate module to avoid auth↔users cycle | Implemented |
 | A16 | `getAuth()` calls `connection()`; TTL caches use `performance.now()` (Cache Components) | Implemented |
+| A17 | `dashboard.access` permission gates /admin (custom roles work without rank thresholds) | Implemented |
+| A18 | Every admin page guards itself (`requireAdminPage`); missing permission → 404; the layout check is UX only | Implemented |
+| A19 | Admin tables: URL state + keyset pagination on (field, _id); only non-null sort fields | Implemented |
+| A20 | Admin and account layouts read the session first (`instant = false`): no static shell, which nonces require | Implemented |
 | A13 | Article URLs `/content/[slug]` (D7) | Planned (Phase 7) |

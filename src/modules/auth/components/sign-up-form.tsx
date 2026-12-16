@@ -20,7 +20,7 @@ export function SignUpForm({ next }: { next?: string }) {
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-6">
       <FormError message={formError} />
       <FieldGroup>
-        <TextField control={form.control} name="name" label="Name" autoComplete="name" autoFocus />
+        <TextField control={form.control} name="name" label="Name" autoComplete="name" />
         <TextField
           control={form.control}
           name="username"

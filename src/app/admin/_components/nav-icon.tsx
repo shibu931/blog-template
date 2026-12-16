@@ -1,0 +1,15 @@
+import { Bell, LayoutDashboard, ScrollText, Settings, Users, type LucideIcon } from "lucide-react";
+import type { NavIcon } from "../_lib/nav";
+
+const ICONS: Record<NavIcon, LucideIcon> = {
+  overview: LayoutDashboard,
+  notifications: Bell,
+  users: Users,
+  settings: Settings,
+  audit: ScrollText,
+};
+
+export function NavIconGlyph({ icon, className }: { icon: NavIcon; className?: string }) {
+  const Icon = ICONS[icon];
+  return <Icon aria-hidden className={className} />;
+}

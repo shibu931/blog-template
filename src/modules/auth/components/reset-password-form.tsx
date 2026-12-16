@@ -26,7 +26,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
           label="New password"
           type="password"
           autoComplete="new-password"
-          autoFocus
+
           description={`At least ${PASSWORD_MIN} characters. You will be signed out everywhere.`}
         />
       </FieldGroup>

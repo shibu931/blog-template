@@ -47,6 +47,8 @@ npm run seed
 npm run create-super-admin -- --email you@example.com --username you --name "Your Name"
 ```
 
+Re-run `npm run seed` after every upgrade that adds permissions (Phase 3 added `dashboard.access`); it updates system roles in place.
+
 The second command prints a single-use link (valid 30 minutes) to set the password. No password is ever typed on the command line. If an admin loses their password, another admin can issue a reset link, or run `npm run user:reset-password -- --user <email|username>`.
 
 ## 5. Run

@@ -1,22 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
-
-const PASSWORD = "violet-orbit-canyon";
-let seq = 0;
-
-function uniqueUser() {
-  seq++;
-  const id = `${Date.now().toString(36)}${seq}${Math.floor(Math.random() * 1e4)}`;
-  return { name: `E2E ${id}`, username: `e2e_${id}`, email: `e2e_${id}@example.com` };
-}
-
-async function signUp(page: Page, user: ReturnType<typeof uniqueUser>, next?: string) {
-  await page.goto(next ? `/sign-up?next=${encodeURIComponent(next)}` : "/sign-up");
-  await page.getByLabel("Name", { exact: true }).fill(user.name);
-  await page.getByLabel("Username", { exact: true }).fill(user.username);
-  await page.getByLabel("Email", { exact: true }).fill(user.email);
-  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-  await page.getByRole("button", { name: "Create account" }).click();
-}
+import { newClient, PASSWORD, signUp, uniqueUser, expect, test } from "./helpers";
 
 test("anonymous visitors are redirected from account pages to sign-in", async ({ page }) => {
   await page.goto("/account/security");
@@ -72,10 +54,10 @@ test("duplicate username is reported on the field", async ({ page, browser }) =>
   await signUp(page, user);
   await expect(page).toHaveURL(/\/account$/);
 
-  const other = await browser.newPage();
+  const { context: otherContext, page: other } = await newClient(browser);
   await signUp(other, { ...uniqueUser(), username: user.username });
   await expect(other.getByText("This username is taken.")).toBeVisible();
-  await other.close();
+  await otherContext.close();
 });
 
 test("change password signs out other sessions", async ({ page, browser }) => {
@@ -84,8 +66,7 @@ test("change password signs out other sessions", async ({ page, browser }) => {
   await expect(page).toHaveURL(/\/account\/security$/);
 
   // Second device.
-  const otherContext = await browser.newContext();
-  const other = await otherContext.newPage();
+  const { context: otherContext, page: other } = await newClient(browser);
   await other.goto("/sign-in");
   await other.getByLabel("Email or username", { exact: true }).fill(user.username);
   await other.getByLabel("Password", { exact: true }).fill(PASSWORD);

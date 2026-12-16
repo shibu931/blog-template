@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+export const USER_STATUSES = ["active", "suspended"] as const;
+export type UserStatus = (typeof USER_STATUSES)[number];
+
 /**
  * Input schemas shared by client forms and server actions. Pure (no server imports).
  */

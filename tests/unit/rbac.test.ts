@@ -65,7 +65,7 @@ const MATRIX: Record<keyof typeof SYSTEM_ROLES, { has: Permission[]; lacks: Perm
     lacks: ["settings.system", "role.manage", "admin.manage"],
   },
   moderator: {
-    has: ["post.review", "moderation.decide", "comment.moderate", "post.read.any"],
+    has: ["dashboard.access", "post.review", "moderation.decide", "comment.moderate", "post.read.any"],
     lacks: [
       "settings.system",
       "settings.site",
@@ -78,7 +78,7 @@ const MATRIX: Record<keyof typeof SYSTEM_ROLES, { has: Permission[]; lacks: Perm
     ],
   },
   author: {
-    has: ["post.create", "post.update.own", "post.submit", "media.upload", "analytics.author.own"],
+    has: ["dashboard.access", "post.create", "post.update.own", "post.submit", "media.upload", "analytics.author.own"],
     lacks: [
       "post.update.any",
       "post.read.any",
@@ -92,7 +92,7 @@ const MATRIX: Record<keyof typeof SYSTEM_ROLES, { has: Permission[]; lacks: Perm
   },
   user: {
     has: ["comment.create", "reaction.create", "report.create"],
-    lacks: ["post.create", "media.upload", "moderation.queue", "user.read"],
+    lacks: ["dashboard.access", "post.create", "media.upload", "moderation.queue", "user.read"],
   },
 };
 

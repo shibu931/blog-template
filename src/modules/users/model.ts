@@ -1,9 +1,9 @@
 import "server-only";
 import { Schema } from "mongoose";
 import { defineModel } from "@/server/db/model";
+import { USER_STATUSES } from "./schemas";
 
-export const USER_STATUSES = ["active", "suspended"] as const;
-export type UserStatus = (typeof USER_STATUSES)[number];
+export { USER_STATUSES, type UserStatus } from "./schemas";
 
 const userSchema = new Schema(
   {

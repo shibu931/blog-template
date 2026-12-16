@@ -19,6 +19,10 @@ async function main(): Promise<void> {
   const { closeAllConnections } = await import("@/server/db/connections");
   for (const model of ALL_MODELS) await model().syncIndexes();
   await seedRbac();
+  // A Super Admin with fixed, test-only credentials (tests/e2e/fixtures.ts).
+  const { createUser } = await import("@/modules/users");
+  const { E2E_ADMIN } = await import("./fixtures");
+  await createUser({ ...E2E_ADMIN, roleKey: "super_admin" });
   await closeAllConnections();
 
   const nextBin = path.resolve("node_modules/next/dist/bin/next");

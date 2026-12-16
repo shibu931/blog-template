@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/shared/skeleton";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export function AuthCard({
   title,

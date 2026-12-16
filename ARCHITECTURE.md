@@ -703,3 +703,14 @@ Article URLs are `/content/[slug]`; listing at `/content`; categories `/category
 - **Role/settings cache coherence:** 30 s per instance. Permission *grants and removals* propagate within 30 s across instances; suspensions are immediate (sessions are deleted).
 - **Cookie refresh:** Server Components cannot set cookies, so `proxy.ts` (matcher `/admin`, `/account` only) re-issues the session cookie's max-age while the DB session slides server-side.
 - **Argon2 cost in tests:** production parameters are used in tests too (~50–100 ms per hash), so the integration suite takes ~40 s. Accepted for fidelity.
+
+### 16.7 Findings and conventions from Phase 3
+
+- **Nonce CSP needs per-request rendering.** Next's docs state Partial Prerendering is incompatible with nonces. `/admin` and `/account` layouts therefore read the session at the top (outside Suspense) and export `instant = false`, so these areas have no static shell. Verified end to end: every `<script>` carries the request's nonce, there are no violations, and Server Actions work. Public pages keep the static baseline policy.
+- **Guards at three levels:** proxy (optimistic cookie check), layout (UX: redirect or "No dashboard access"), and each page (`requireAdminPage`) plus each query function (permission check). Layouts and pages render independently, so only the latter two are security boundaries.
+- **`dashboard.access` permission** instead of a rank threshold, so custom roles (later) can be given the dashboard explicitly.
+- **Admin tables are URL-driven server components:** filters, sort and keyset cursors live in the URL, are parsed leniently with Zod, and tables render on the server with plain links (they work before hydration). Keyset pagination sorts on `(field, _id)` and only allows non-null sort fields.
+- **Dates:** dashboard ranges are whole UTC days and labelled "UTC" until per-site time zones arrive with analytics (Phase 9). Display formatting uses a fixed locale and UTC so server and client render identical text; relative times switch in after hydration.
+- **Charts** follow one convention (`src/components/shared/charts`): single-hue series from the validated reference palette with separate light/dark steps, ≤24 px columns with 4 px rounded tops, hairline grid, hover tooltip, and a table view for every chart.
+- **Card titles** render as `h2` where a card starts a page section (`<CardTitle as="h2">`), for screen-reader navigation.
+- **shadcn's `CommandDialog`** (this version) does not include the `Command` root; wrap its content in `<Command>` or opening it crashes.

@@ -7,6 +7,11 @@ import nextTs from "eslint-config-next/typescript";
  *  - other code imports a module only through its public entry `@/modules/<name>`;
  *  - `src/lib` is pure and isomorphic: no server, module, or database imports.
  */
+// Full jsx-a11y "recommended" set. Next registers the plugin but enables only a few of its
+// rules; reuse that same plugin instance (installing it separately conflicts with ESLint 10).
+const jsxA11y = nextVitals.find((config) => config.plugins?.["jsx-a11y"])?.plugins["jsx-a11y"];
+if (!jsxA11y) throw new Error("eslint-config-next no longer registers jsx-a11y; add the plugin explicitly.");
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -28,6 +33,10 @@ const eslintConfig = defineConfig([
         },
       ],
     },
+  },
+  {
+    files: ["src/**/*.tsx"],
+    rules: jsxA11y.configs.recommended.rules,
   },
   {
     // Inside a module, its own files may import each other with relative paths.

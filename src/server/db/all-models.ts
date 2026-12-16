@@ -1,6 +1,7 @@
 import "server-only";
 import { AuditLogs } from "@/modules/audit";
 import { LoginAttempts, ResetTokens } from "@/modules/auth";
+import { Notifications } from "@/modules/notifications";
 import { Permissions, Roles } from "@/modules/rbac";
 import { Sessions } from "@/modules/sessions";
 import { WebsiteSettings } from "@/modules/settings";
@@ -24,4 +25,5 @@ export const ALL_MODELS = [
   ResetTokens,
   AuditLogs,
   WebsiteSettings,
+  Notifications,
 ] as const;

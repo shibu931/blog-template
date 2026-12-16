@@ -14,6 +14,10 @@ const { request } = await import("../support/next-request");
 const { defineAction, isDefinedAction } = await import("@/server/actions/define-action");
 const authActions = await import("@/modules/auth/actions");
 const userActions = await import("@/modules/users/actions");
+const settingsActions = await import("@/modules/settings/actions");
+const notificationActions = await import("@/modules/notifications/actions");
+const { getSettings, invalidateSettingsCache } = await import("@/modules/settings");
+const { notifyUser, Notifications } = await import("@/modules/notifications");
 const { resetMemoryRateLimitStoreForTests } = await import("@/server/rate-limit");
 const { resetDatabases } = await import("../support/db");
 const { makeUser, setupRbac, TEST_PASSWORD } = await import("../support/factories");
@@ -178,12 +182,59 @@ describe("server actions", () => {
     });
   });
 
+  it("registration settings require settings.site", async () => {
+    invalidateSettingsCache();
+    expect(await settingsActions.updateAuthSettingsAction({ registrationOpen: false })).toMatchObject({
+      ok: false,
+      error: { code: "UNAUTHENTICATED" },
+    });
+    await signInAs("moderator");
+    expect(await settingsActions.updateAuthSettingsAction({ registrationOpen: false })).toMatchObject({
+      ok: false,
+      error: { code: "FORBIDDEN" },
+    });
+    request.reset();
+    await signInAs("admin");
+    expect(await settingsActions.updateAuthSettingsAction({ registrationOpen: false })).toEqual({
+      ok: true,
+      data: { registrationOpen: false },
+    });
+    expect(await getSettings("auth")).toEqual({ registrationOpen: false });
+    // Unknown keys are stripped, wrong types rejected.
+    expect(await settingsActions.updateAuthSettingsAction({ registrationOpen: "yes" } as never)).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION" },
+    });
+  });
+
+  it("marking notifications read needs a session and touches only your own", async () => {
+    const other = await makeUser("author");
+    await notifyUser(other.id, { type: "t", title: "Not yours" });
+    expect(await notificationActions.markNotificationsReadAction({})).toMatchObject({
+      ok: false,
+      error: { code: "UNAUTHENTICATED" },
+    });
+    const me = await signInAs("author");
+    await notifyUser(me.id, { type: "t", title: "Yours" });
+    const theirs = await Notifications().findOne({ userId: other.id }).lean();
+    expect(await notificationActions.markNotificationsReadAction({ ids: [theirs!._id.toString()] })).toEqual({
+      ok: true,
+      data: { updated: 0 },
+    });
+    expect(await notificationActions.markNotificationsReadAction({})).toEqual({ ok: true, data: { updated: 1 } });
+    expect(await Notifications().countDocuments({ readAt: null })).toBe(1);
+    expect(await notificationActions.markNotificationsReadAction({ ids: ["bad"] })).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION" },
+    });
+  });
+
   it("every exported Server Action is wrapped with defineAction", async () => {
     const modulesDir = path.resolve("src/modules");
     const files = readdirSync(modulesDir)
       .map((m) => path.join(modulesDir, m, "actions.ts"))
       .filter((f) => existsSync(f));
-    expect(files.length).toBeGreaterThanOrEqual(2);
+    expect(files.length).toBeGreaterThanOrEqual(4);
     for (const file of files) {
       const mod = (await import(/* @vite-ignore */ file)) as Record<string, unknown>;
       for (const [name, value] of Object.entries(mod)) {

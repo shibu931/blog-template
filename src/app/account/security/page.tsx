@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { FormSkeleton } from "@/components/shared/auth-card";
-import { Skeleton } from "@/components/shared/skeleton";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import { getAuth } from "@/modules/auth";
 import { ChangePasswordForm } from "@/modules/auth/components/change-password-form";

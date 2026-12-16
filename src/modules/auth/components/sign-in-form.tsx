@@ -20,13 +20,7 @@ export function SignInForm({ next, registrationOpen }: { next?: string; registra
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-6">
       <FormError message={formError} />
       <FieldGroup>
-        <TextField
-          control={form.control}
-          name="identifier"
-          label="Email or username"
-          autoComplete="username"
-          autoFocus
-        />
+        <TextField control={form.control} name="identifier" label="Email or username" autoComplete="username" />
         <TextField
           control={form.control}
           name="password"

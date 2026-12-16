@@ -199,9 +199,10 @@ Retention: hourly 30 d (TTL on `expiresAt` set for hour grain only), daily/month
 
 ### 1.9 Notifications, audit, jobs, optional
 
-**notifications**
-`{ userId, type, title, body, link?, data?, readAt?, emailStatus?: 'pending'|'sent'|'skipped'|'failed', createdAt }`
-Indexes: `{userId:1, readAt:1, createdAt:-1}` · TTL 180 d on `createdAt`
+**notifications** ✅ *implemented (Phase 3, in-app only; email delivery in Phase 8)*
+`{ userId, type, title (≤140), body? (≤1000), link? (same-site path only), data?, readAt?, emailStatus?: 'pending'|'sent'|'skipped'|'failed' (reserved), createdAt }`
+Indexes: `{userId:1, readAt:1, createdAt:-1}` (unread badge) · `{userId:1, createdAt:-1}` (history, keyset pagination) · TTL 180 d on `createdAt`
+Current producers: `account.role_changed`, `account.unsuspended`.
 
 **auditLogs** (append-only; no update/delete API)
 `{ at, actorUserId?, actorRole?, action (e.g. 'post.published'), targetType, targetId?, changes?: { field: [before, after] } (sensitive fields redacted), ipPrefix?, requestId, meta? }`

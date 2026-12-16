@@ -61,13 +61,38 @@ All actions are created with `defineAction` and return `{ ok: true, data } | { o
 | `issuePasswordResetLinkAction` | `user.manage` · 20/h | `{ userId }` | `{ url, expiresAt }` — show once, hand over out of band |
 | `revokeUserSessionsAction` | `user.manage` | `{ userId }` | `{ revoked: number }` |
 
+### `@/modules/notifications/actions`
+
+| Action | Access | Input | Result |
+|---|---|---|---|
+| `markNotificationsReadAction` | auth | `{ ids?: ObjectId[] (1–100) }` — omitted = all | `{ updated: number }` (only the caller's own notifications) |
+
+### `@/modules/settings/actions`
+
+| Action | Access | Input | Result |
+|---|---|---|---|
+| `updateAuthSettingsAction` | `settings.site` | `{ registrationOpen: boolean }` | the saved value; audited as `settings.updated` |
+
 ## Pages (auth)
 
 | Path | Notes |
 |---|---|
 | `/sign-in`, `/sign-up` | Redirect to `/account` when already signed in. `?next=` honoured for same-site paths. Sign-up hidden when registration is closed. |
 | `/reset-password?token=…` | Validates the token before showing the form. `Referrer-Policy: no-referrer`. |
-| `/account`, `/account/security` | Profile; password change and session management. Proxy redirects to sign-in without a cookie; pages re-check the session. |
+| `/account`, `/account/security` | Profile; password change and session management. Proxy redirects to sign-in without a cookie; the layout and pages re-check the session. Strict nonce CSP. Shows a Dashboard link to holders of `dashboard.access`. |
+
+## Pages (dashboard)
+
+All under `/admin`: rendered per request, strict nonce CSP, `noindex`. Without a session → `/sign-in`; without `dashboard.access` → "No dashboard access"; without the page's permission → 404. Tables keep their state in the URL (`q`, filters, `sort`, `dir`, `after`/`before` cursors, `from`/`to` UTC days), so views can be bookmarked and shared.
+
+| Path | Permission | Notes |
+|---|---|---|
+| `/admin` | `dashboard.access` | Overview. With `user.read`: users, new users vs previous period, active sessions, sign-ups per day. With `audit.read`: audit events. With `analytics.site`: traffic card (empty until analytics, Phase 9). Range `?from=&to=` (max 366 days). |
+| `/admin/users` | `user.read` | Search (`q`: email/username prefix, name contains), `role`, `status`; sort `createdAt` / `name` / `username`. |
+| `/admin/users/[id]` | `user.read` | Details; role, suspension, reset link and session actions when the viewer outranks the user and holds `user.manage` / `user.suspend`; recent audit entries with `audit.read`. |
+| `/admin/audit-log` | `audit.read` | Filters: `action`, `actor`, `targetType` + `targetId`, date range. Newest first. |
+| `/admin/settings` | `settings.site` | Registration on/off. |
+| `/admin/notifications` | `dashboard.access` | Own notifications; `?filter=unread`. |
 
 ## Background jobs (internal)
 

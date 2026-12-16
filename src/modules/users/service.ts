@@ -2,6 +2,7 @@ import "server-only";
 import { Types, type ClientSession } from "mongoose";
 import { recordAudit } from "@/modules/audit";
 import { can, canGrantRole, getRole, outranks, SUPER_ADMIN_ROLE, type Actor } from "@/modules/rbac";
+import { notifyUser } from "@/modules/notifications";
 import { revokeAllUserSessions } from "@/modules/sessions";
 import { hashPassword } from "@/server/crypto/password";
 import { withTransaction } from "@/server/db/transaction";
@@ -205,6 +206,17 @@ export async function changeUserRole(actor: Actor, input: unknown): Promise<User
       },
       session,
     );
+    await notifyUser(
+      userId,
+      {
+        type: "account.role_changed",
+        title: "Your role was changed",
+        body: `You are now: ${role.name}.`,
+        link: "/account",
+        data: { from: target.roleKey, to: role.key },
+      },
+      session,
+    );
     return toUserDTO(doc);
   });
 }
@@ -257,6 +269,11 @@ export async function unsuspendUser(actor: Actor, userId: string): Promise<UserD
     );
     if (!doc) throw errors.notFound("User not found.");
     await recordAudit({ actor, action: "user.unsuspended", targetType: "user", targetId: userId }, session);
+    await notifyUser(
+      userId,
+      { type: "account.unsuspended", title: "Your account was reinstated", link: "/account" },
+      session,
+    );
     return toUserDTO(doc);
   });
 }

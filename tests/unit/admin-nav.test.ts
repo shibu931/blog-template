@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import { ADMIN_NAV, segmentTitle, visibleNav } from "@/app/admin/_lib/nav";
+import { SYSTEM_ROLES } from "@/modules/rbac/system-roles";
+
+const hrefsFor = (role: keyof typeof SYSTEM_ROLES) =>
+  visibleNav(new Set(SYSTEM_ROLES[role].permissions)).flatMap((g) => g.items.map((i) => i.href));
+
+describe("admin navigation", () => {
+  it("is filtered by permission per role", () => {
+    const all = ADMIN_NAV.flatMap((g) => g.items.map((i) => i.href));
+    expect(hrefsFor("super_admin")).toEqual(all);
+    expect(hrefsFor("admin")).toEqual(all);
+    expect(hrefsFor("moderator")).toEqual(["/admin", "/admin/notifications"]);
+    expect(hrefsFor("author")).toEqual(["/admin", "/admin/notifications"]);
+    expect(hrefsFor("user")).toEqual([]);
+  });
+
+  it("drops empty groups", () => {
+    const groups = visibleNav(new Set(SYSTEM_ROLES.author.permissions));
+    expect(groups.map((g) => g.label)).toEqual(["General"]);
+  });
+
+  it("names known segments for breadcrumbs", () => {
+    expect(segmentTitle("/admin/users")).toBe("Users");
+    expect(segmentTitle("/admin/users/0123")).toBeNull();
+  });
+});

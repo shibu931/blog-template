@@ -24,6 +24,7 @@ const USER: Permission[] = ["comment.create", "reaction.create", "report.create"
 
 const AUTHOR: Permission[] = [
   ...USER,
+  "dashboard.access",
   "post.create",
   "post.read.own",
   "post.update.own",
@@ -38,6 +39,7 @@ const AUTHOR: Permission[] = [
 
 const MODERATOR: Permission[] = [
   ...USER,
+  "dashboard.access",
   "post.read.any",
   "post.review",
   "comment.moderate",
