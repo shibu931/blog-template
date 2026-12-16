@@ -60,6 +60,7 @@ All actions are created with `defineAction` and return `{ ok: true, data } | { o
 | `suspendUserAction` | `user.suspend` | `{ userId, reason, until? }` | `{ id, status }` — revokes all sessions |
 | `unsuspendUserAction` | `user.suspend` | `{ userId }` | `{ id, status }` |
 | `issuePasswordResetLinkAction` | `user.manage` · 20/h | `{ userId }` | `{ url, expiresAt }` — show once, hand over out of band |
+| `setEditorModeAction` | auth | `{ mode: 'simple'\|'advanced' }` | `{ mode }` — the caller's own preference |
 | `revokeUserSessionsAction` | `user.manage` | `{ userId }` | `{ revoked: number }` |
 
 ### `@/modules/notifications/actions`
@@ -81,13 +82,16 @@ Post access is decided per post by the workflow rules in `src/modules/posts/work
 
 | Action | Access | Input | Result |
 |---|---|---|---|
-| `createPostAction` | `post.create` · 30/h | `{ title, subtitle?, slug?, excerpt?, body?, categoryId?, tagIds? (≤20), visibility?, seo?, source? }` | `{ id, version: 0 }` — a draft; creates the caller's author profile on first use; empty slug → derived from the title, made unique |
-| `updatePostAction` | auth · 120/min | the same fields + `{ id, baseVersion }` | `{ version, status, slug, revisionCreated }`. `CONFLICT` when `baseVersion` is stale. Editing approved/published content returns it to `draft` unless the caller holds `post.publish.any`; the public copy is never changed by a save |
+| `createPostAction` | `post.create` · 30/h | `{ title, subtitle?, slug?, excerpt?, doc? (editor JSON) or body? (plain text), categoryId?, tagIds? (≤20), visibility?, seo?, source? }` | `{ id, version: 0 }` — a draft; creates the caller's author profile on first use; empty slug → derived from the title, made unique |
+| `updatePostAction` | auth · 120/min | the same fields + `{ id, baseVersion }` (clears the caller's autosave) | `{ version, status, slug, revisionCreated }`. `CONFLICT` when `baseVersion` is stale. Editing approved/published content returns it to `draft` unless the caller holds `post.publish.any`; the public copy is never changed by a save |
 | `transitionPostAction` | auth · 60/min | `{ id, action }` with `action` one of `submit` (note?), `withdraw`, `approve` (note?), `reject` (note, required), `publish`, `schedule` (`scheduledAt`, ≥ 1 min ahead, ≤ 366 days), `unschedule`, `archive`, `unarchive`, `flag` (note, required), `unflag` (note?) | `{ status }`. Allowed actions per role and state: see ARCHITECTURE.md §16.8. Notifies the author on approve, reject, publish, schedule, flag, unflag |
 | `addEditorialNoteAction` | auth · 30/min | `{ id, text (≤1000) }` | `null` — author, reviewers and editors of a readable post |
 | `deletePostAction` | auth | `{ id }` | `null` — to the trash. `post.delete.any`, or the owner with `post.delete.own` for a never-published draft |
 | `restorePostAction` | `post.delete.any` | `{ id }` | `null` — back as a non-public draft |
 | `restoreRevisionAction` | `post.revision.restore` · 30/min | `{ id, revisionId, baseVersion }` | as `updatePostAction`; writes a new revision (`restoredFrom`) |
+| `autosavePostAction` | auth · 240/min | `{ id, baseVersion, title, subtitle, excerpt, doc }` | `{ savedAt }` — stores the caller's recovery draft; same validation and edit permission as a save; never creates a revision |
+| `discardAutosaveAction` | auth | `{ id }` | `{ ok: true }` — deletes the caller's recovery draft |
+| `getLatestPostAction` | auth | `{ id }` | `{ version, title, subtitle, excerpt, doc, body }` — the saved state, for resolving a conflict (readable posts only) |
 | `searchTagsAction` | auth + (`post.create` or `post.update.any` or `tag.manage`) | `{ q (≤100) }` | `[{ id, name }]` — tag picker, name prefix |
 | `searchPostsAction` | `dashboard.access` | `{ q (≤100) }` | `[{ id, title, status }]` (≤ 8) — command palette; same scope as the post list |
 

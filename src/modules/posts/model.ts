@@ -154,3 +154,27 @@ const revisionSchema = new Schema(
 revisionSchema.index({ postId: 1, number: -1 }, { unique: true });
 
 export const PostRevisions = defineModel("content", "PostRevision", revisionSchema, "postRevisions");
+
+/**
+ * Server-side autosave drafts (DATABASE_SCHEMA.md §1.4a): one per (post, user), overwritten
+ * on every autosave and cleared by a successful save. NOT a revision and never public:
+ * it only lets an editor recover unsaved work. Expires after 30 days.
+ */
+const autosaveSchema = new Schema(
+  {
+    postId: { type: Schema.Types.ObjectId, required: true },
+    userId: { type: Schema.Types.ObjectId, required: true },
+    baseVersion: { type: Number, required: true },
+    title: { type: String, default: "" },
+    subtitle: { type: String, default: "" },
+    excerpt: { type: String, default: "" },
+    doc: { type: Schema.Types.Mixed, required: true },
+    savedAt: { type: Date, required: true },
+  },
+  { collection: "postAutosaves", versionKey: false, minimize: false },
+);
+
+autosaveSchema.index({ postId: 1, userId: 1 }, { unique: true });
+autosaveSchema.index({ savedAt: 1 }, { expireAfterSeconds: 30 * 24 * 3600 });
+
+export const PostAutosaves = defineModel("content", "PostAutosave", autosaveSchema, "postAutosaves");

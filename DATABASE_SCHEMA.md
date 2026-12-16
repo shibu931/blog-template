@@ -113,7 +113,12 @@ Deferred to their phases: featured image and gallery (Phase 8 media), co-authors
 **postRevisions** ✅ *implemented (Phase 4)*
 `{ postId, number (per post), authorUserId, reason: 'create'|'save'|'restore', restoredFrom?: number, title, subtitle, slug, excerpt, content, text, wordCount, seo, meta{categoryId, tagIds, visibility}, contentHash, createdAt }`
 Indexes: `{postId:1, number:-1}` unique.
-A revision is written only when something it records changes (the hash of title, subtitle, slug, excerpt, document, SEO, category, tags, visibility). Workflow events (submit, approve, publish…) are recorded in the audit log and editorial notes, and `posts.live.revisionId` marks the published revision. Restoring writes a **new** revision (`reason: 'restore'`, `restoredFrom`); history is never rewritten or pruned. Autosave revisions arrive with the rich editor (Phase 5).
+A revision is written only when something it records changes (the hash of title, subtitle, slug, excerpt, document, SEO, category, tags, visibility). Workflow events (submit, approve, publish…) are recorded in the audit log and editorial notes, and `posts.live.revisionId` marks the published revision. Restoring writes a **new** revision (`reason: 'restore'`, `restoredFrom`); history is never rewritten or pruned. Content documents use `schemaVersion` 2 (a superset of 1; see ARCHITECTURE.md §16.9). Autosave drafts live in their own collection (`postAutosaves`), not in revisions.
+
+**postAutosaves** ✅ *implemented (Phase 5)*
+`{ postId, userId, baseVersion, title, subtitle, excerpt, doc, savedAt }`
+Indexes: `{postId:1, userId:1}` unique · `{savedAt:1}` TTL 30 days.
+One recovery draft per (post, user), overwritten on each autosave and deleted by a successful save. It is not a revision and is never read by public code.
 
 **categories** ✅ *implemented (Phase 4)*
 `{ name ≤60, slug, description ≤1000, parentId?, ancestors: [{_id, slug, name}], path (e.g. "technology/ai"), depth (0–3), order, visibility: 'public'|'hidden', seo{title ≤70, description ≤160}, postCount }`

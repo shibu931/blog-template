@@ -80,6 +80,11 @@ export const postFieldsSchema = z.object({
   excerpt: z.string().trim().max(400, "At most 400 characters.").default(""),
   /** Plain-text body (Phase 4 input; the rich editor replaces it in Phase 5). */
   body: z.string().max(MAX_BODY_CHARS, "The body is too long.").default(""),
+  /**
+   * The rich document (editor JSON). Validated and sanitized server-side by `prepareDocument`;
+   * wins over `body` when present.
+   */
+  doc: z.unknown().optional(),
   categoryId: objectId.nullable().default(null),
   tagIds: z.array(objectId).max(MAX_TAGS, `At most ${MAX_TAGS} tags.`).default([]),
   visibility: z.enum(POST_VISIBILITIES).default("public"),
@@ -146,3 +151,15 @@ export const MAX_SCHEDULE_AHEAD_MS = 366 * 86_400_000;
 
 export const POST_SORT_FIELDS = ["updatedAt", "createdAt", "title"] as const;
 export type PostSortField = (typeof POST_SORT_FIELDS)[number];
+
+/** Unsaved editor state sent by the autosave timer. Only content fields; never taxonomy or SEO. */
+export const autosaveSchema = z.object({
+  id: objectId,
+  baseVersion: z.number().int().min(0),
+  title: z.string().max(160).default(""),
+  subtitle: z.string().max(200).default(""),
+  excerpt: z.string().max(400).default(""),
+  doc: z.unknown(),
+});
+
+export const postVersionSchema = z.object({ id: objectId });

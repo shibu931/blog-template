@@ -10,6 +10,8 @@ export {
   suspendUser,
   unsuspendUser,
   updateOwnProfile,
+  getEditorMode,
+  setEditorMode,
   assertCanManageUser,
   countUsersWithRole,
   linkAuthorProfile,

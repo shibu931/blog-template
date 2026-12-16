@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useWatch } from "react-hook-form";
+import dynamic from "next/dynamic";
 import { toast } from "sonner";
 import { FormError } from "@/components/shared/forms/form-error";
 import { TextField } from "@/components/shared/forms/text-field";
@@ -13,16 +14,22 @@ import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLab
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import type { PostDocument } from "@/editor/document";
+import type { EditorMode } from "@/editor/rich-editor";
+import { setEditorModeAction } from "@/modules/users/actions";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import type { ActionResult } from "@/server/errors";
-import { createPostAction, updatePostAction } from "../actions";
 import {
-  MAX_BODY_CHARS,
-  postFieldsSchema,
-  SOURCE_TYPES,
-  VISIBILITY_LABELS,
-  POST_VISIBILITIES,
-  type PostFieldsInput,
-} from "../schemas";
+  autosavePostAction,
+  createPostAction,
+  discardAutosaveAction,
+  getLatestPostAction,
+  updatePostAction,
+} from "../actions";
+import type { AutosaveDTO } from "../shared";
+import { ConflictPanel, type LatestPost } from "./conflict-panel";
+import { PostInsights } from "./post-insights";
+import { postFieldsSchema, SOURCE_TYPES, VISIBILITY_LABELS, POST_VISIBILITIES, type PostFieldsInput } from "../schemas";
 import { TagPicker, type TagOption } from "./tag-picker";
 
 export interface CategoryOption {
@@ -39,6 +46,13 @@ const SOURCE_LABELS: Record<(typeof SOURCE_TYPES)[number], string> = {
   imported: "Imported",
 };
 
+const RichEditor = dynamic(() => import("@/editor/rich-editor").then((m) => m.RichEditor), {
+  ssr: false,
+  loading: () => (
+    <div className="min-h-80 rounded-lg border bg-muted/30" aria-busy="true" aria-label="Loading editor" />
+  ),
+});
+
 type EditTarget = { id: string; version: number };
 type SaveOutcome = { id: string; version: number } | { version: number; slug: string; revisionCreated: boolean };
 
@@ -53,15 +67,27 @@ export function PostForm({
   initialTags,
   edit,
   readOnly = false,
+  initialMode = "simple",
+  canHtmlBlock = false,
+  recovery = null,
 }: {
   categories: CategoryOption[];
   initial?: PostFieldsInput;
   initialTags?: TagOption[];
   edit?: EditTarget;
   readOnly?: boolean;
+  initialMode?: EditorMode;
+  canHtmlBlock?: boolean;
+  /** The caller's unsaved autosave for this post, if any. */
+  recovery?: AutosaveDTO | null;
 }) {
   const router = useRouter();
   const version = useRef(edit?.version ?? 0);
+  const [mode, setMode] = useState<EditorMode>(initialMode);
+  const changeMode = (next: EditorMode) => {
+    setMode(next);
+    void setEditorModeAction({ mode: next });
+  };
   const [tags, setTags] = useState<TagOption[]>(initialTags ?? []);
 
   const defaults: PostFieldsInput = {
@@ -69,7 +95,7 @@ export function PostForm({
     subtitle: "",
     slug: "",
     excerpt: "",
-    body: "",
+    doc: { type: "doc", content: [] },
     categoryId: null,
     tagIds: [],
     visibility: "public",
@@ -78,10 +104,20 @@ export function PostForm({
     ...initial,
   };
 
+  const [conflict, setConflict] = useState(false);
+  const [latest, setLatest] = useState<LatestPost | null>(null);
+  const [recoveryOpen, setRecoveryOpen] = useState(!!recovery);
+  const [previewing, setPreviewing] = useState(false);
+  const [autosaved, setAutosaved] = useState<string | null>(null);
+
   const { form, onSubmit, formError, isPending } = useActionForm({
     schema: postFieldsSchema,
-    action: async (values): Promise<ActionResult<SaveOutcome>> =>
-      edit ? updatePostAction({ ...values, id: edit.id, baseVersion: version.current }) : createPostAction(values),
+    action: async (values): Promise<ActionResult<SaveOutcome>> => {
+      if (!edit) return createPostAction(values);
+      const result = await updatePostAction({ ...values, id: edit.id, baseVersion: version.current });
+      if (!result.ok && result.error.code === "CONFLICT") setConflict(true);
+      return result;
+    },
     defaultValues: defaults,
     onSuccess: (data) => {
       if (!edit) {
@@ -98,7 +134,74 @@ export function PostForm({
     },
   });
 
+  // Fetch the newer saved state once a conflict is reported (outside the save transition).
+  const editId = edit?.id;
+  useEffect(() => {
+    if (!conflict || !editId) return;
+    let cancelled = false;
+    void getLatestPostAction({ id: editId }).then((res) => {
+      if (!cancelled && res.ok) setLatest(res.data);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [conflict, editId]);
+
+  const applyLatest = () => {
+    if (!latest || !edit) return;
+    version.current = latest.version;
+    form.reset({
+      ...form.getValues(),
+      title: latest.title,
+      subtitle: latest.subtitle,
+      excerpt: latest.excerpt,
+      doc: latest.doc,
+    });
+    setConflict(false);
+    setLatest(null);
+    void discardAutosaveAction({ id: edit.id });
+    router.refresh();
+  };
+
+  const overwrite = () => {
+    if (!latest) return;
+    version.current = latest.version;
+    setConflict(false);
+    void onSubmit();
+  };
+
+  const restoreRecovery = () => {
+    if (!recovery) return;
+    form.setValue("title", recovery.title, { shouldDirty: true });
+    form.setValue("subtitle", recovery.subtitle, { shouldDirty: true });
+    form.setValue("excerpt", recovery.excerpt, { shouldDirty: true });
+    form.setValue("doc", recovery.doc, { shouldDirty: true });
+    setRecoveryOpen(false);
+  };
+
+  const discardRecovery = () => {
+    setRecoveryOpen(false);
+    if (edit) void discardAutosaveAction({ id: edit.id });
+  };
+
   const dirty = form.formState.isDirty;
+
+  // The server state changed (a workflow step, a restored revision, our own save). Follow it,
+  // unless there are unsaved edits or a conflict being resolved: those must survive the refresh.
+  const serverVersion = edit?.version;
+  const syncRef = useRef({ dirty, conflict, defaults, initialTags });
+  useEffect(() => {
+    syncRef.current = { dirty, conflict, defaults, initialTags };
+  });
+  useEffect(() => {
+    if (serverVersion === undefined) return;
+    const { dirty: isDirty, conflict: inConflict, defaults: latestDefaults, initialTags: latestTags } = syncRef.current;
+    if (isDirty || inConflict) return;
+    version.current = serverVersion;
+    form.reset(latestDefaults);
+    setTags(latestTags ?? []);
+  }, [serverVersion, form]);
+
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -106,13 +209,75 @@ export function PostForm({
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  const body = useWatch({ control: form.control, name: "body" }) ?? "";
+  const watched = useWatch({ control: form.control });
+  const lastAutosave = useRef(0);
+  const saveRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    saveRef.current = () => {
+      if (!edit || readOnly || !form.formState.isDirty || conflict) return;
+      const v = form.getValues();
+      lastAutosave.current = Date.now();
+      void autosavePostAction({
+        id: edit.id,
+        baseVersion: version.current,
+        title: v.title ?? "",
+        subtitle: v.subtitle ?? "",
+        excerpt: v.excerpt ?? "",
+        doc: v.doc,
+      }).then((res) => {
+        if (res.ok) setAutosaved(res.data.savedAt);
+      });
+    };
+  });
+  // Autosave after 2 s of quiet, and at least every 30 s while typing continues.
+  useEffect(() => {
+    if (!edit || readOnly || !dirty) return;
+    const sinceLast = Date.now() - lastAutosave.current;
+    const wait = sinceLast > 30_000 ? 0 : 2_000;
+    const t = setTimeout(() => saveRef.current(), wait);
+    return () => clearTimeout(t);
+  }, [watched, dirty, edit, readOnly]);
+
+  const [wTitle, wExcerpt, wSlug, wDoc, wSeo, wCategory, wTags] = useWatch({
+    control: form.control,
+    name: ["title", "excerpt", "slug", "doc", "seo", "categoryId", "tagIds"],
+  });
   const seoTitle = useWatch({ control: form.control, name: "seo.title" }) ?? "";
   const seoDescription = useWatch({ control: form.control, name: "seo.description" }) ?? "";
 
   return (
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-6" aria-label={edit ? "Edit post" : "New post"}>
       <FormError message={formError} />
+      {conflict && (
+        <ConflictPanel
+          mine={{ title: wTitle ?? "", doc: (wDoc as PostDocument | undefined) ?? { type: "doc", content: [] } }}
+          latest={latest}
+          busy={isPending}
+          onReload={applyLatest}
+          onOverwrite={overwrite}
+        />
+      )}
+      {recoveryOpen && recovery && !conflict && (
+        <Alert data-testid="autosave-recovery">
+          <AlertTitle>Unsaved changes found</AlertTitle>
+          <AlertDescription className="flex flex-col gap-2">
+            <p>
+              Your browser or session ended before these changes were saved (autosaved{" "}
+              {new Date(recovery.savedAt).toLocaleString("en-US")}).
+              {recovery.stale &&
+                " The post has been changed since, so restoring will replace those newer changes when you save."}
+            </p>
+            <div className="flex gap-2">
+              <Button type="button" size="sm" onClick={restoreRecovery}>
+                Restore them
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={discardRecovery}>
+                Discard
+              </Button>
+            </div>
+          </AlertDescription>
+        </Alert>
+      )}
       <fieldset disabled={readOnly || isPending} className="contents">
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <FieldGroup>
@@ -120,23 +285,21 @@ export function PostForm({
             <TextField control={form.control} name="subtitle" label="Subtitle" maxLength={200} autoComplete="off" />
             <Controller
               control={form.control}
-              name="body"
+              name="doc"
               render={({ field, fieldState }) => (
                 <Field data-invalid={fieldState.invalid || undefined}>
                   <FieldLabel htmlFor="field-body">Body</FieldLabel>
-                  <Textarea
-                    {...field}
+                  <RichEditor
                     id="field-body"
-                    rows={20}
-                    className="min-h-80 font-mono text-sm leading-relaxed"
-                    aria-invalid={fieldState.invalid || undefined}
-                    aria-describedby="field-body-description field-body-error"
+                    value={field.value as PostDocument | undefined}
+                    onChange={field.onChange}
+                    mode={mode}
+                    onModeChange={readOnly ? undefined : changeMode}
+                    canHtmlBlock={canHtmlBlock}
+                    disabled={readOnly || isPending || previewing}
+                    invalid={fieldState.invalid}
+                    describedBy="field-body-error"
                   />
-                  <FieldDescription id="field-body-description">
-                    Separate paragraphs with a blank line. Start a line with ## , ### or #### for a heading. The rich
-                    editor replaces this box in the next release. {body.length.toLocaleString("en-US")} /{" "}
-                    {MAX_BODY_CHARS.toLocaleString("en-US")} characters.
-                  </FieldDescription>
                   <FieldError id="field-body-error" errors={[fieldState.error]} />
                 </Field>
               )}
@@ -327,6 +490,21 @@ export function PostForm({
             </CardContent>
           </Card>
         </div>
+        <PostInsights
+          input={{
+            doc: (wDoc as PostDocument | undefined) ?? { type: "doc", content: [] },
+            title: wTitle ?? "",
+            excerpt: wExcerpt ?? "",
+            slug: wSlug ?? "",
+            seo: {
+              title: wSeo?.title ?? "",
+              description: wSeo?.description ?? "",
+              focusKeyword: wSeo?.focusKeyword ?? "",
+            },
+            hasCategory: !!wCategory,
+            tagCount: wTags?.length ?? 0,
+          }}
+        />
       </fieldset>
 
       {!readOnly && (
@@ -334,9 +512,16 @@ export function PostForm({
           <Button type="submit" disabled={isPending || (!!edit && !dirty)}>
             {isPending ? "Saving…" : edit ? "Save changes" : "Create draft"}
           </Button>
+          <Button type="button" variant="outline" aria-pressed={previewing} onClick={() => setPreviewing((v) => !v)}>
+            {previewing ? "Back to editing" : "Preview"}
+          </Button>
           {edit && (
             <span className="text-sm text-muted-foreground" aria-live="polite">
-              {dirty ? "Unsaved changes" : "All changes saved"}
+              {dirty
+                ? autosaved
+                  ? `Unsaved changes · draft kept at ${new Date(autosaved).toLocaleTimeString("en-US")}`
+                  : "Unsaved changes"
+                : "All changes saved"}
             </span>
           )}
         </div>

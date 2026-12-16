@@ -4,8 +4,14 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { issuePasswordResetLink, revokeUserSessions } from "@/modules/auth";
 import { defineAction } from "@/server/actions/define-action";
-import { changeRoleSchema, objectIdSchema, suspendUserSchema, updateProfileSchema } from "./schemas";
-import { changeUserRole, suspendUser, unsuspendUser, updateOwnProfile } from "./service";
+import {
+  changeRoleSchema,
+  objectIdSchema,
+  setEditorModeSchema,
+  suspendUserSchema,
+  updateProfileSchema,
+} from "./schemas";
+import { changeUserRole, setEditorMode, suspendUser, unsuspendUser, updateOwnProfile } from "./service";
 
 /**
  * User actions. Admin-facing actions are ready for the user-management UI (Phase 6);
@@ -21,6 +27,13 @@ export const updateProfileAction = defineAction({
     revalidatePath("/account");
     return { name: user.name };
   },
+});
+
+export const setEditorModeAction = defineAction({
+  name: "users.setEditorMode",
+  access: { authenticated: true },
+  input: setEditorModeSchema,
+  handler: async ({ input, auth }) => ({ mode: await setEditorMode(auth.actor, input) }),
 });
 
 export const changeUserRoleAction = defineAction({

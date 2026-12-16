@@ -6,6 +6,9 @@ export {
   deletePost,
   restorePost,
   restoreRevision,
+  getAutosave,
+  saveAutosave,
+  clearAutosave,
   publishDueScheduledPosts,
   reassignCategoryPosts,
   removeTagFromPosts,
@@ -34,5 +37,5 @@ export {
   type PublicPostLookup,
 } from "./public";
 export { registerPostJobs } from "./jobs";
-export { Posts, PostRevisions } from "./model";
+export { Posts, PostRevisions, PostAutosaves } from "./model";
 export * from "./shared";

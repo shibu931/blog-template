@@ -28,6 +28,12 @@ describe("content security policy", () => {
     expect(directive(csp, "form-action")).toBe("form-action 'self'");
   });
 
+  it("frames only the video embed origins, in both policies", () => {
+    for (const csp of [baselineCsp(false), strictCsp("n", false)]) {
+      expect(directive(csp, "frame-src")).toBe("frame-src https://www.youtube-nocookie.com https://player.vimeo.com");
+    }
+  });
+
   it("nonces are random 128-bit base64 values", () => {
     const nonces = new Set(Array.from({ length: 200 }, generateNonce));
     expect(nonces.size).toBe(200);

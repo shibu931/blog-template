@@ -25,9 +25,9 @@ test("author drafts, moderator approves, author publishes; readers see only the 
   await author.locator("[data-sidebar=sidebar]").getByRole("link", { name: "Posts", exact: true }).click();
   await author.getByRole("link", { name: "New post" }).click();
   await author.getByLabel("Title", { exact: true }).fill(title);
-  await author
-    .getByLabel("Body", { exact: true })
-    .fill("Opening paragraph.\n\n## Findings\n\nThe birds returned early.");
+  const editor = author.getByRole("textbox", { name: "Post body" });
+  await editor.click();
+  await author.keyboard.type("Opening paragraph.\n## Findings\nThe birds returned early.");
   await author.getByRole("button", { name: "Create draft" }).click();
   await expect(author.getByRole("heading", { name: title, level: 1 })).toBeVisible();
   const postUrl = author.url();

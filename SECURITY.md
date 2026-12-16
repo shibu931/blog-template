@@ -64,6 +64,17 @@ Report vulnerabilities privately to the project owner. Do not open public issues
 | Slugs & redirects | Slugs validated (`[a-z0-9-]`, ≤ 80); a slug used by another post's working or public copy, or by a redirect to another post, cannot be taken; redirects are kept free of chains and loops. | `src/modules/posts/service.ts`, `src/modules/redirects` | integration |
 | Notifications | Workflow notifications go to the post's author only, never to the actor themself; links are same-site paths. | `notifyAuthor` | integration |
 
+### Phase 5 — Rich text editor
+
+| Area | Control | Where | Tested |
+|---|---|---|---|
+| Document validation | Every client-supplied document passes `prepareDocument`: canonical normalization, strict Zod schema (closed node, mark and attribute set; unknown nodes, attributes and extra keys are rejected), ProseMirror schema check, size limits. The server never trusts the editor. | `src/editor/{document,validate}.ts` | unit + integration |
+| Custom HTML | `htmlBlock` content is sanitized with a strict `sanitize-html` allowlist (text, list and table elements; only `href`/`title`/`rel` on links; http, https and mailto only; no scripts, styles, event handlers, `javascript:`/`data:` URLs, iframes or forms; links forced to `rel="noopener noreferrer nofollow ugc"`). New or changed blocks need `post.htmlBlock` (checked on the server); it is re-sanitized at render. This is the only `dangerouslySetInnerHTML` in the app. | `src/editor/{sanitize,validate,render}.ts(x)` | unit (18-payload XSS corpus) + integration |
+| Embeds | Stored as provider + id validated per provider (never a URL or markup); look-alike hosts are rejected when parsing a pasted link. Rendered as a click-to-load facade, so a page view contacts no third party. `frame-src` is limited to `https://www.youtube-nocookie.com` and `https://player.vimeo.com`, in the baseline and strict CSP; the frame is sandboxed. | `src/editor/embed*.ts(x)`, `src/lib/csp.ts` | unit |
+| Code highlighting | Done on the server as token data rendered to React spans; no HTML injection. Only an allowlisted set of languages is loaded. | `src/editor/highlight.ts` | e2e (no CSP violations) |
+| Autosave drafts | One per (post, user), same validation and permission checks as a save (`canEditContent`, readable post), never public, visible only to its owner; 30-day expiry. Other users get `NOT_FOUND`. | `src/modules/posts/service.ts` | integration |
+| Editor preference | `setEditorModeAction` changes only the caller's own `preferences.editorMode`. | `src/modules/users` | e2e |
+
 ### Known limitations (tracked)
 
 - **Public-page CSP allows `'unsafe-inline'` scripts**, because nonces force dynamic rendering of cached pages. Mitigation: public pages never render unsanitized HTML (Phase 5/7). `/admin` and `/account` have the strict nonce CSP (Phase 3).

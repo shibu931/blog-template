@@ -1,7 +1,7 @@
 # Development Progress
 
 ## Current phase
-**Phase 4 — Content core: complete (2026-12-16), not yet committed.** Phase 3 committed as `4225df6`. Next: Phase 5 — Rich text editor (awaiting go-ahead).
+**Phase 5 — Rich text editor: complete (2026-12-16), not yet committed.** Phase 4 committed as `534f162`. Next: Phase 6 (awaiting go-ahead).
 
 ## Completed
 
@@ -51,6 +51,21 @@
 | 2026-12-16 | 4 | Admin UI: Posts (status tabs with counts incl. review queue, filters, trash), New post, Edit post (form, status panel, editorial notes), Revisions, Categories (tree manager), Tags; Overview content counts; command-palette post search; breadcrumbs for sub-pages |
 | 2026-12-16 | 4 | Interim public pages: `/` lists latest public posts, `/content/[slug]` renders the live copy with metadata and slug redirects (themed site in Phase 7) |
 | 2026-12-16 | 4 | Workflow notifications to authors |
+| 2026-12-16 | 5 | Document schema v2 (code, divider, callout, tables, video embeds, custom HTML, underline/strike, alignment) with canonical normalization and server validation (`prepareDocument`); sanitizer with an XSS corpus; embed allowlist |
+| 2026-12-16 | 5 | TipTap editor: Simple and Advanced modes (per-user preference), toolbar, slash menu, drag handle, link/embed/HTML panels, table tools, code language and callout tone selectors; Preview toggle |
+| 2026-12-16 | 5 | Renderer for every node: server-side Shiki highlighting, click-to-load embed facade, re-sanitized custom HTML; CSP `frame-src` for YouTube/Vimeo only |
+| 2026-12-16 | 5 | Autosave with recovery banner; conflict panel (compare / load latest / overwrite); the edit form no longer remounts on version changes |
+| 2026-12-16 | 5 | Checks panel, search-result preview, local writing assistant (readability, keywords) behind a `WritingAssistant` interface |
+
+## Files created / modified in Phase 5
+
+- Editor: `src/editor/{document,embed,sanitize,extensions,validate,render,highlight,embed-facade,rich-editor,slash,analysis,assistant}.ts(x)`
+- Posts module: `schemas.ts` (`doc`, autosave schema), `model.ts` (`PostAutosaves`), `service.ts` (document pipeline, autosave), `queries.ts`/`shared.ts` (`doc` in the editor DTO, `AutosaveDTO`), `actions.ts` (autosave, discard, latest), `components/{post-form,post-insights,conflict-panel}.tsx`
+- Users module: editor-mode preference (`service`, `schemas`, `actions`)
+- App: `admin/posts/{new,[id]}/page.tsx`, `globals.css` (article and editor typography), `src/lib/csp.ts`, `src/server/db/all-models.ts`
+- Dependencies: `@tiptap/*` (react, pm, starter-kit, table, drag-handle-react, suggestion, placeholder, text-align), `shiki`, `sanitize-html`
+- Tests: `tests/unit/{editor-schema,analysis}.test.ts`, `csp.test.ts`; `tests/integration/editor.test.ts`; `tests/e2e/editor.spec.ts` (content.spec adapted to the editor)
+- Docs: all
 
 ## Files created / modified in Phase 4
 
@@ -98,6 +113,13 @@
 
 ## Tests completed
 
+| Suite (Phase 5) | Result |
+|---|---|
+| `npm run check` (typecheck, lint, tests, build) | ✔ |
+| `npm test` — 29 files, **336 tests** (adds: schema round trip against the TipTap schema, normalization, XSS corpus, embed parsing, analysis and assistant, rich saves, htmlBlock permission, autosave privacy/staleness/validation, CSP frame-src) | ✔ |
+| `npm run test:e2e` — **19 tests** (adds: rich editor typing, slash menu, mode persistence, formatting round trip, autosave recovery; conflict panel and load-latest) | ✔ |
+
+
 | Suite (Phase 4) | Result |
 |---|---|
 | `npm run typecheck`, `npm run lint` | ✔ |
@@ -131,21 +153,15 @@ Spec scenarios covered so far: **2** (moderator cannot access Super Admin settin
 | `npm run build` (no env vars present) | ✔ |
 | `npm run test:e2e` — 4 smoke tests (home + headers, cron 401, health degraded without DB, 404) | ✔ |
 
-## Pending tasks — Phase 5 (Rich text editor)
+## Pending tasks — next
 
-- [ ] Extend the document schema + server validation (`src/editor/document.ts`) with the editor's nodes; HTML sanitizer (with a test corpus) for pasted/imported content
-- [ ] TipTap Simple and Advanced modes replacing the plain-text body box; custom blocks, slash menu, drag handle
-- [ ] Autosave (autosave revisions), recovery and conflict handling on top of `version`/`baseVersion`
-- [ ] Preview; checks panel and SEO panel; revision UI integration
-- [ ] Renderer: extend `src/editor/render.tsx` (code highlighting with Shiki)
-- [ ] AI assistant interface (local default)
-- [ ] Exit: editor tests (schema, sanitization corpus, autosave)
+- [ ] Phase 6 onward per the roadmap (ARCHITECTURE.md §15). Carried forward from Phase 5: images/figures/galleries (Phase 8), internal-link picker (Phase 7), more embed providers, themed preview (Phase 7)
 
 ## Known bugs / limitations
 
 - **Public post pages answer 200 for missing posts and redirects (interim):** with Cache Components, request-time `notFound()`/`redirect()` stream after the status is sent (not-found pages carry `noindex`; redirects happen in the browser). Phase 7 makes post pages cached/prerendered on demand so these become real 404/308 responses (SECURITY.md).
 - **Authors cannot create tags**, only pick existing ones (creating needs `tag.manage`). Intended; revisit if authors need it.
-- **Body input is plain text** until the rich editor (Phase 5); bold/italic/links are not yet enterable, though the document model and renderer support them.
+- **Editor gaps (deliberate, see ARCHITECTURE.md §16.9):** no images yet (Phase 8), no internal-link picker (Phase 7), only YouTube/Vimeo embeds, autosave is server-side only (no offline copy), Preview is the read-only editor view rather than the themed page. Typing speed on very long documents is not yet profiled.
 - **Intermittent Vitest start-up failure (dev only, open):** occasionally every suite fails before running any test, with "Vitest failed to find the current suite" at `tests/support/setup-env.ts` (or, with that hook removed, "Cannot read properties of undefined (reading 'config')" at the first `describe`), meaning test files see a second instance of the `vitest` module. Seen 3 times in Phase 3 and 3 more in Phase 4 (three consecutive runs once, right after creating test files); reruns then pass. Ruled out: Vitest's module cache (it still failed once with `fsModuleCache` off), drive-letter casing of the working directory, editor test extensions, duplicate `vitest` installs. Not reproducible on demand (11 targeted attempts passed). No production impact. Workaround: rerun. If it appears in CI, capture `DEBUG=vite:*` output.
 - By design (tracked in SECURITY.md): public-page CSP allows inline scripts; no email verification/OTP.
 - Not yet configured by the owner: Atlas connection string in `.env.local` / Vercel, external cron pinger.
@@ -156,7 +172,7 @@ Spec scenarios covered so far: **2** (moderator cannot access Super Admin settin
 |---|---|---|
 | A1 | Modular monolith; background work via Mongo job queue drained by cron route + `after()` (no worker process on Vercel Hobby) | Implemented (queue) |
 | A2 | Separate analytics DB connection | Implemented |
-| A3 | Content stored as ProseMirror JSON, rendered via RSC renderer | Planned (Phase 5) |
+| A3 | Content stored as ProseMirror JSON, rendered via RSC renderer | Implemented |
 | A4 | Working copy vs `live` snapshot on posts; scheduled posts visible by query-time `live.publishedAt ≤ now` | Implemented |
 | A5 | Rollups with replace semantics + HLL uniques; dashboards never read raw events | Planned (Phase 9) |
 | A6 | MinHash/LSH + paragraph hashing for duplicates; never auto-reject | Planned (Phase 10) |
@@ -182,4 +198,12 @@ Spec scenarios covered so far: **2** (moderator cannot access Super Admin settin
 | A26 | Public URL changes at (re)publish; 301s without chains; slugs reserved by trash, live copies and redirects | Implemented |
 | A27 | Soft delete (trash) for posts; restore returns a non-public draft | Implemented |
 | A28 | Cross-module deletes (category/tag) orchestrated in the action, one transaction; each module writes only its own collections | Implemented |
-| A29 | Plain-text body input converted to the final document model until the rich editor (Phase 5) | Implemented (interim) |
+| A29 | Plain-text body input converted to the final document model (still accepted as `body`; `doc` wins) | Implemented |
+| A30 | Content schema v2 is a superset of v1; editor output is normalized to one canonical stored form before validation | Implemented |
+| A31 | The server never trusts editor JSON: strict Zod + ProseMirror schema check + sanitizer; `htmlBlock` needs `post.htmlBlock` for new/changed blocks | Implemented |
+| A32 | Embeds stored as provider + id; click-to-load facade; `frame-src` limited to YouTube-nocookie and Vimeo player | Implemented |
+| A33 | Code highlighting with Shiki on the server, rendered as token spans (no HTML injection) | Implemented |
+| A34 | Autosave = one recovery draft per (post, user) in its own collection, not revisions; IndexedDB mirror skipped | Implemented |
+| A35 | Edit form follows server version only when clean; conflicts keep the author's text and offer compare / load latest / overwrite | Implemented |
+| A36 | Editor mode is a per-user preference; forcing a mode per role deferred | Implemented (partial) |
+| A37 | Writing assistant behind an interface with a local default; unsupported capabilities are reported, not faked | Implemented |

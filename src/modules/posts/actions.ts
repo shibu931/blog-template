@@ -6,8 +6,9 @@ import { can } from "@/modules/rbac";
 import { searchTags } from "@/modules/tags";
 import { defineAction } from "@/server/actions/define-action";
 import { errors } from "@/server/errors";
-import { searchPostsForActor } from "./queries";
+import { getPostForEditor, searchPostsForActor } from "./queries";
 import {
+  autosaveSchema,
   createPostSchema,
   editorialNoteSchema,
   restoreRevisionSchema,
@@ -17,10 +18,12 @@ import {
 import {
   addEditorialNote,
   applyTransition,
+  clearAutosave,
   createPost,
   deletePost,
   restorePost,
   restoreRevision,
+  saveAutosave,
   updatePost,
 } from "./service";
 
@@ -56,8 +59,46 @@ export const updatePostAction = defineAction({
   rateLimit: EDIT_LIMIT,
   handler: async ({ input, auth }) => {
     const result = await updatePost(auth.actor, input);
+    await clearAutosave(auth.actor, input.id);
     revalidatePost(input.id);
     return result;
+  },
+});
+
+/** Debounced by the editor. Stores recovery state only; it never changes the post or its revisions. */
+export const autosavePostAction = defineAction({
+  name: "posts.autosave",
+  access: { authenticated: true },
+  input: autosaveSchema,
+  rateLimit: { limit: 240, windowMs: 60_000 },
+  handler: async ({ input, auth }) => saveAutosave(auth.actor, input),
+});
+
+export const discardAutosaveAction = defineAction({
+  name: "posts.discardAutosave",
+  access: { authenticated: true },
+  input: idSchema,
+  handler: async ({ input, auth }) => {
+    await clearAutosave(auth.actor, input.id);
+    return { ok: true as const };
+  },
+});
+
+/** The current saved state, for resolving an edit conflict (reload or compare). */
+export const getLatestPostAction = defineAction({
+  name: "posts.getLatest",
+  access: { authenticated: true },
+  input: idSchema,
+  handler: async ({ input, auth }) => {
+    const post = await getPostForEditor(auth.actor, input.id);
+    return {
+      version: post.version,
+      title: post.title,
+      subtitle: post.subtitle,
+      excerpt: post.excerpt,
+      doc: post.doc,
+      body: post.body,
+    };
   },
 });
 

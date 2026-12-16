@@ -4,8 +4,9 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shared/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { isAppError } from "@/server/errors";
-import { getPostForEditor, STATUS_LABELS, type PostEditorDTO } from "@/modules/posts";
-import type { Actor } from "@/modules/rbac";
+import { getAutosave, getPostForEditor, STATUS_LABELS, type PostEditorDTO } from "@/modules/posts";
+import { can, type Actor } from "@/modules/rbac";
+import { getEditorMode } from "@/modules/users";
 import { EditorialNotes } from "@/modules/posts/components/editorial-notes";
 import { PostForm } from "@/modules/posts/components/post-form";
 import { WorkflowPanel } from "@/modules/posts/components/workflow-panel";
@@ -47,7 +48,12 @@ export default async function EditPostPage({ params }: PageProps<"/admin/posts/[
   // The guard runs first: it makes the render request-time before any database access.
   const { actor } = await requireAdminPage();
   const { id } = await params;
-  const [post, categories] = await Promise.all([load(actor, id), categoryOptions()]);
+  const [post, categories, mode, recovery] = await Promise.all([
+    load(actor, id),
+    categoryOptions(),
+    getEditorMode(actor.userId),
+    getAutosave(actor, id).catch(() => null),
+  ]);
   const locked = lockReason(post);
 
   return (
@@ -71,16 +77,19 @@ export default async function EditPostPage({ params }: PageProps<"/admin/posts/[
       )}
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <PostForm
-          key={`${post.id}:${post.version}`}
+          key={post.id}
           categories={categories}
           edit={{ id: post.id, version: post.version }}
           readOnly={!post.can.edit}
+          initialMode={mode}
+          recovery={recovery}
+          canHtmlBlock={can(actor, "post.htmlBlock")}
           initial={{
             title: post.title,
             subtitle: post.subtitle,
             slug: post.slug,
             excerpt: post.excerpt,
-            body: post.body,
+            doc: post.doc,
             categoryId: post.categoryId,
             tagIds: post.tags.map((t) => t.id),
             visibility: post.visibility,

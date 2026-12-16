@@ -3,11 +3,13 @@ import { createHash } from "node:crypto";
 import { Types, type ClientSession } from "mongoose";
 import {
   CONTENT_SCHEMA_VERSION,
+  collectHtmlBlocks,
   deriveContent,
   plainTextToDocument,
   type DerivedContent,
   type PostDocument,
 } from "@/editor/document";
+import { prepareDocument } from "@/editor/validate";
 import { slugify, uniqueSlug } from "@/lib/slug";
 import { recordAudit } from "@/modules/audit";
 import { ensureAuthorForUser, getAuthorsByIds } from "@/modules/authors";
@@ -21,8 +23,10 @@ import { withTransaction } from "@/server/db/transaction";
 import { errors } from "@/server/errors";
 import { enqueueJob } from "@/server/jobs/queue";
 import { logger } from "@/server/log/logger";
-import { PostRevisions, Posts } from "./model";
+import { PostAutosaves, PostRevisions, Posts } from "./model";
+import type { AutosaveDTO } from "./shared";
 import {
+  autosaveSchema,
   createPostSchema,
   editorialNoteSchema,
   MAX_SCHEDULE_AHEAD_MS,
@@ -382,7 +386,10 @@ export async function createPost(actor: Actor, input: unknown): Promise<{ id: st
   // Idempotent and race-safe on its own; done before the transaction so its retry logic applies.
   const author = await ensureAuthorForUser(actor.userId);
 
-  const doc = plainTextToDocument(data.body);
+  const doc =
+    data.doc === undefined
+      ? plainTextToDocument(data.body)
+      : prepareDocument(data.doc, { canHtmlBlock: can(actor, "post.htmlBlock") });
   const derived = deriveContent(doc);
 
   return withTransaction(async (session) => {
@@ -475,13 +482,20 @@ export interface SaveResult {
 export async function updatePost(actor: Actor, input: unknown): Promise<SaveResult> {
   const data = updatePostSchema.parse(input);
   const settings = await getWorkflowSettings();
-  const doc = plainTextToDocument(data.body);
-  const derived = deriveContent(doc);
 
   return withTransaction(async (session) => {
     const { post, ctx } = await loadReadable(actor, data.id, settings, session);
     if (!canEditContent(ctx)) throw errors.forbidden("This post can't be edited right now.");
     if (post.version !== data.baseVersion) throw errors.conflict();
+
+    const doc =
+      data.doc === undefined
+        ? plainTextToDocument(data.body)
+        : prepareDocument(data.doc, {
+            canHtmlBlock: can(actor, "post.htmlBlock"),
+            existingHtml: collectHtmlBlocks(post.content.doc),
+          });
+    const derived = deriveContent(doc);
 
     const tagIds = await validateTaxonomy(data.categoryId, data.tagIds, session);
     const slug = data.slug ?? post.slug;
@@ -1053,4 +1067,68 @@ export async function removeTagFromPosts(tagId: string, session: ClientSession):
   const res = await Posts().updateMany({ tagIds: id }, { $pull: { tagIds: id } }, { session });
   await Posts().updateMany({ "live.tagIds": id }, { $pull: { "live.tagIds": id } }, { session });
   return res.modifiedCount;
+}
+
+// ---------------------------------------------------------------------------------------
+// Autosave (recovery drafts; never a revision, never public)
+// ---------------------------------------------------------------------------------------
+
+/** Stores the caller's unsaved editor state. The document goes through the same validation as a save. */
+export async function saveAutosave(actor: Actor, input: unknown): Promise<{ savedAt: string }> {
+  const data = autosaveSchema.parse(input);
+  const settings = await getWorkflowSettings();
+  const { post, ctx } = await loadReadable(actor, data.id, settings);
+  if (!canEditContent(ctx)) throw errors.forbidden("This post can't be edited right now.");
+  const doc = prepareDocument(data.doc, {
+    canHtmlBlock: can(actor, "post.htmlBlock"),
+    existingHtml: collectHtmlBlocks(post.content.doc),
+  });
+  const savedAt = new Date();
+  await PostAutosaves().updateOne(
+    { postId: post._id, userId: oid(actor.userId) },
+    {
+      $set: {
+        baseVersion: data.baseVersion,
+        title: data.title,
+        subtitle: data.subtitle,
+        excerpt: data.excerpt,
+        doc,
+        savedAt,
+      },
+    },
+    { upsert: true },
+  );
+  return { savedAt: savedAt.toISOString() };
+}
+
+/** The caller's own autosave for a post they can still read, or null. */
+export async function getAutosave(actor: Actor, id: string): Promise<AutosaveDTO | null> {
+  const settings = await getWorkflowSettings();
+  const { post, ctx } = await loadReadable(actor, id, settings);
+  if (!canEditContent(ctx)) return null;
+  const saved = await PostAutosaves()
+    .findOne({ postId: post._id, userId: oid(actor.userId) })
+    .lean<{
+      baseVersion: number;
+      title: string;
+      subtitle: string;
+      excerpt: string;
+      doc: PostDocument;
+      savedAt: Date;
+    }>();
+  if (!saved) return null;
+  return {
+    baseVersion: saved.baseVersion,
+    title: saved.title,
+    subtitle: saved.subtitle,
+    excerpt: saved.excerpt,
+    doc: saved.doc,
+    savedAt: saved.savedAt.toISOString(),
+    stale: saved.baseVersion !== post.version,
+  };
+}
+
+export async function clearAutosave(actor: Actor, id: string): Promise<void> {
+  if (!Types.ObjectId.isValid(id)) return;
+  await PostAutosaves().deleteOne({ postId: oid(id), userId: oid(actor.userId) });
 }

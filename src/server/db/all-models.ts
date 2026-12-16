@@ -4,7 +4,7 @@ import { LoginAttempts, ResetTokens } from "@/modules/auth";
 import { Authors } from "@/modules/authors";
 import { Categories } from "@/modules/categories";
 import { Notifications } from "@/modules/notifications";
-import { PostRevisions, Posts } from "@/modules/posts";
+import { PostAutosaves, PostRevisions, Posts } from "@/modules/posts";
 import { Permissions, Roles } from "@/modules/rbac";
 import { Redirects } from "@/modules/redirects";
 import { Sessions } from "@/modules/sessions";
@@ -37,4 +37,5 @@ export const ALL_MODELS = [
   Redirects,
   Posts,
   PostRevisions,
+  PostAutosaves,
 ] as const;

@@ -45,6 +45,8 @@ export interface PostEditorDTO {
   slug: string;
   excerpt: string;
   body: string;
+  /** The rich document the editor loads. */
+  doc: PostDocument;
   categoryId: string | null;
   tags: { id: string; name: string }[];
   visibility: PostVisibility;
@@ -117,4 +119,15 @@ export interface PublicPostDTO {
   tags: { name: string; slug: string }[];
   publishedAt: string;
   updatedAt: string;
+}
+
+export interface AutosaveDTO {
+  baseVersion: number;
+  title: string;
+  subtitle: string;
+  excerpt: string;
+  doc: PostDocument;
+  savedAt: string;
+  /** The post was saved by someone else (or elsewhere) after this draft began. */
+  stale: boolean;
 }

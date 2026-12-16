@@ -112,6 +112,10 @@ export type ResetPasswordInput = z.input<typeof resetPasswordSchema>;
 
 export const objectIdSchema = z.string().regex(/^[a-f0-9]{24}$/, "Invalid id.");
 
+export const EDITOR_MODES = ["simple", "advanced"] as const;
+export type EditorModePreference = (typeof EDITOR_MODES)[number];
+export const setEditorModeSchema = z.object({ mode: z.enum(EDITOR_MODES) });
+
 export const updateProfileSchema = z.object({ name: displayNameSchema });
 export type UpdateProfileInput = z.input<typeof updateProfileSchema>;
 

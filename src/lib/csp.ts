@@ -19,7 +19,8 @@ const SHARED = [
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
   "connect-src 'self'",
-  "frame-src 'none'",
+  // Only the click-to-load video embeds (src/editor/embed.ts EMBED_ORIGINS) may be framed.
+  "frame-src https://www.youtube-nocookie.com https://player.vimeo.com",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

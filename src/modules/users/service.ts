@@ -8,7 +8,13 @@ import { hashPassword } from "@/server/crypto/password";
 import { withTransaction } from "@/server/db/transaction";
 import { type AppError, errors } from "@/server/errors";
 import { Users, type UserStatus } from "./model";
-import { changeRoleSchema, suspendUserSchema, updateProfileSchema } from "./schemas";
+import {
+  changeRoleSchema,
+  setEditorModeSchema,
+  suspendUserSchema,
+  updateProfileSchema,
+  type EditorModePreference,
+} from "./schemas";
 
 /** What the application passes around about a user. Never includes the password hash. */
 export interface UserDTO {
@@ -287,6 +293,21 @@ export async function updateOwnProfile(actor: Actor, input: unknown): Promise<Us
   );
   if (!doc) throw errors.notFound("User not found.");
   return toUserDTO(doc);
+}
+
+/** The user's own editor mode preference (defaults to simple). */
+export async function getEditorMode(userId: string): Promise<EditorModePreference> {
+  const doc = await Users()
+    .findById(userId, { "preferences.editorMode": 1 })
+    .lean<{ preferences?: { editorMode?: string } }>();
+  return doc?.preferences?.editorMode === "advanced" ? "advanced" : "simple";
+}
+
+export async function setEditorMode(actor: Actor, input: unknown): Promise<EditorModePreference> {
+  const { mode } = setEditorModeSchema.parse(input);
+  const res = await Users().updateOne({ _id: actor.userId }, { $set: { "preferences.editorMode": mode } });
+  if (res.matchedCount === 0) throw errors.notFound("User not found.");
+  return mode;
 }
 
 /** Ensures `actor` may manage `userId` (for other modules, e.g. issuing reset links). */

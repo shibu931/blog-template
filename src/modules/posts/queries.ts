@@ -245,6 +245,7 @@ export async function getPostForEditor(actor: Actor, id: string, now = new Date(
     slug: post.slug,
     excerpt: post.excerpt,
     body: documentToPlainText(post.content.doc),
+    doc: post.content.doc,
     categoryId: post.categoryId?.toString() ?? null,
     tags: post.tagIds.flatMap((t) => {
       const tag = tags.get(t.toString());
