@@ -107,3 +107,8 @@ export async function enforceRateLimit(key: string, rule: RateLimitRule, store?:
   const result = await checkRateLimit(key, rule, store);
   if (!result.allowed) throw errors.rateLimited(result.retryAfter);
 }
+
+/** Test helper: clear the per-process memory store. */
+export function resetMemoryRateLimitStoreForTests(): void {
+  g.__memoryRateLimitStore = createMemoryStore();
+}

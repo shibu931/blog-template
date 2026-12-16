@@ -34,6 +34,41 @@ Drains due background jobs for up to ~45 s and returns a summary.
   { "processed": 3, "done": 2, "retried": 1, "dead": 0, "budgetExhausted": false }
   ```
 
+## Server Actions
+
+All actions are created with `defineAction` and return `{ ok: true, data } | { ok: false, error }` (error shape above). Actions that end in a redirect do not return. Access: **public**, **auth** (any signed-in user), or the listed permissions. Services apply further rules (rank, ownership, state).
+
+### `@/modules/auth/actions`
+
+| Action | Access | Input | Result |
+|---|---|---|---|
+| `signUpAction` | public · 10/h per IP (+5 sign-ups/h per IP in service) | `{ name, username, email, password, website (honeypot, empty), next? }` | sets session cookie → redirect to `next` (same-site) or `/account` |
+| `signInAction` | public · 30/5 min per IP + lockout | `{ identifier (email or username), password, next? }` | sets session cookie → redirect |
+| `signOutAction` | public | — | revokes session, clears cookie → redirect `/` |
+| `changePasswordAction` | auth · 10/h per user | `{ currentPassword, newPassword }` | `{ changed: true }`; other sessions revoked |
+| `resetPasswordAction` | public · 10/15 min per IP | `{ token, newPassword }` | redirect `/sign-in?reset=1`; all sessions revoked |
+| `revokeSessionAction` | auth | `{ sessionId }` | `{ revoked: true }` (own sessions only; current session → sign-out redirect) |
+| `signOutOtherSessionsAction` | auth | — | `{ revoked: number }` |
+
+### `@/modules/users/actions`
+
+| Action | Access | Input | Result |
+|---|---|---|---|
+| `updateProfileAction` | auth | `{ name }` | `{ name }` |
+| `changeUserRoleAction` | `user.manage` | `{ userId, roleKey }` | `{ id, roleKey }` — actor must outrank target and be able to grant the role; last Super Admin protected |
+| `suspendUserAction` | `user.suspend` | `{ userId, reason, until? }` | `{ id, status }` — revokes all sessions |
+| `unsuspendUserAction` | `user.suspend` | `{ userId }` | `{ id, status }` |
+| `issuePasswordResetLinkAction` | `user.manage` · 20/h | `{ userId }` | `{ url, expiresAt }` — show once, hand over out of band |
+| `revokeUserSessionsAction` | `user.manage` | `{ userId }` | `{ revoked: number }` |
+
+## Pages (auth)
+
+| Path | Notes |
+|---|---|
+| `/sign-in`, `/sign-up` | Redirect to `/account` when already signed in. `?next=` honoured for same-site paths. Sign-up hidden when registration is closed. |
+| `/reset-password?token=…` | Validates the token before showing the form. `Referrer-Policy: no-referrer`. |
+| `/account`, `/account/security` | Profile; password change and session management. Proxy redirects to sign-in without a cookie; pages re-check the session. |
+
 ## Background jobs (internal)
 
 Not HTTP, but part of the platform's contract. Defined in [src/server/jobs](src/server/jobs).

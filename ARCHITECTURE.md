@@ -692,3 +692,14 @@ Article URLs are `/content/[slug]`; listing at `/content`; categories `/category
 - **CSP split:** nonces force dynamic rendering, so public (static/cached) pages get a header-based baseline CSP from `next.config.ts`; `/admin` and `/account` (dynamic anyway) get a strict nonce CSP from `proxy.ts` in Phase 3.
 - **Durable jobs option:** Next.js now documents the Workflow SDK (Vercel Workflow) for durable background work (`sleep` until a date, retries). It could replace the cron/pinger setup for scheduled publishing. To be evaluated in Phase 4 against Hobby-plan limits/pricing before adopting; the Mongo queue stays the baseline.
 - **Global `sanitizeFilter` is not enabled** (it would neutralise our own trusted operators); NoSQL-injection defense is Zod parsing to primitives at every boundary.
+
+### 16.6 Findings and conventions from Phase 2
+
+- **Module public entries** (lint-enforced): `@/modules/<m>` (server API, `server-only`), `@/modules/<m>/shared` (pure, client- and proxy-safe: types, Zod schemas, constants), `@/modules/<m>/actions` (Server Actions), `@/modules/<m>/components/*` (UI). Everything else in a module is private.
+- **`sessions` is its own module** so `auth` (sign-in) and `users` (suspension revokes sessions) can both depend on it without a cycle. Dependency order: `rbac`, `audit`, `sessions`, `settings` → `users` → `auth` → `server/actions`.
+- **Actor passing:** services take an explicit `Actor` (built by the auth DAL) and never read cookies. The same service functions serve Server Actions, scripts and tests.
+- **`defineAction` access is mandatory and explicit:** `{ public: true }`, `{ authenticated: true }` or `{ permissions: [...] }`. A test imports every `src/modules/*/actions.ts` and fails if any export bypasses the wrapper.
+- **Cache Components + auth:** `getAuth()` calls `connection()` first. User state is never prefetched or prerendered, and reading the clock afterwards is safe. In-process TTL caches (roles, settings) use `performance.now()` because Next guards `Date.now()` during prerender/prefetch.
+- **Role/settings cache coherence:** 30 s per instance. Permission *grants and removals* propagate within 30 s across instances; suspensions are immediate (sessions are deleted).
+- **Cookie refresh:** Server Components cannot set cookies, so `proxy.ts` (matcher `/admin`, `/account` only) re-issues the session cookie's max-age while the DB session slides server-side.
+- **Argon2 cost in tests:** production parameters are used in tests too (~50–100 ms per hash), so the integration suite takes ~40 s. Accepted for fidelity.

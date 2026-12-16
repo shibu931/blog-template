@@ -20,8 +20,9 @@ const eslintConfig = defineConfig([
         {
           patterns: [
             {
-              group: ["@/modules/*/*"],
-              message: "Import modules through their public entry (@/modules/<name>), not internal files.",
+              group: ["@/modules/*/*", "!@/modules/*/shared", "!@/modules/*/actions", "!@/modules/*/components"],
+              message:
+                "Import modules through @/modules/<name> (server) or @/modules/<name>/shared (client-safe), not internal files.",
             },
           ],
         },

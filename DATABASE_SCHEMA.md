@@ -15,34 +15,38 @@ Conventions:
 
 ### 1.1 Identity & access
 
-**users**
+**users** ✅ *implemented (Phase 2)*
 | Field | Type | Notes |
 |---|---|---|
-| email | string | lowercase, unique |
-| passwordHash | string | Argon2id (D2: password-only login) |
-| name, username | string | `username` unique, lowercase |
-| avatarMediaId | → media? | |
+| email | string | lowercase, unique, **unverified** (D2) |
+| username | string | lowercase, unique, `[a-z0-9_]`, reserved names blocked |
+| name | string | display name |
+| passwordHash | string | Argon2id; `select: false` — only loaded for credential checks |
 | roleKey | string → roles.key | |
-| status | `active \| suspended \| pending \| deleted` | |
-| suspension | { reason, by → users, at, until? }? | |
-| authorId | → authors? | set when user has an author profile |
-| preferences | { editorMode, theme, notifications: { [event]: { inApp, email } }, locale, timezone } | bounded |
-| security | { passwordChangedAt, failedLoginCount, lockedUntil?, totpSecretEnc?, sessionVersion } | `sessionVersion` bump revokes all sessions |
-| lastLoginAt | Date? | |
+| status | `active \| suspended` | |
+| suspension | { reason, by → users, at, until? }? | timed suspensions lift lazily on next sign-in/request |
+| authorId | → authors? | set when the user gets an author profile (Phase 6) |
+| preferences | { editorMode: simple\|advanced, colorScheme: system\|light\|dark } | grows per phase, bounded |
+| passwordChangedAt, lastLoginAt | Date? | |
 Indexes: `{email:1}` unique · `{username:1}` unique · `{roleKey:1, status:1}` · `{createdAt:-1}`
+Avatar (`avatarMediaId`) and notification preferences are added with media (Phase 8).
 
-**roles** — `{ key (unique), name, description, rank, permissions: Permission[], isSystem }`
-**permissions** — `{ key (unique), group, description }` (synced from code catalog; read-only at runtime)
+**roles** ✅ — `{ key (unique), name, description, rank 1–100, permissions: Permission[] (catalog enum), isSystem }`
+**permissions** ✅ — `{ _id: key, group, label }` — mirror of the code catalog, rewritten by `npm run seed`; read-only at runtime.
 
-**sessions**
-`{ userId → users, tokenHash (unique), sessionVersion, createdAt, lastUsedAt, expiresAt, ipPrefix, uaSummary, revokedAt? }`
+**sessions** ✅
+`{ userId → users, tokenHash (sha256, unique), expiresAt, lastUsedAt, createdAt, ipPrefix (/24 or /48), userAgent ("Chrome on Windows") }`
 Indexes: `{tokenHash:1}` unique · `{userId:1, lastUsedAt:-1}` · `{expiresAt:1}` **TTL 0**
+Revocation = document deletion (sign out, revoke, password change/reset, suspension). Sliding expiry: 30 days, extended when < 15 days remain; `lastUsedAt` written at most every 5 minutes.
 
 ~~accounts~~ — removed (D2: no OAuth).
 
-**verificationTokens** — `{ userId, purpose: 'password_reset' (admin-issued, D2), issuedBy → users, tokenHash, expiresAt, usedAt? }` · unique `{tokenHash:1}` · TTL on `expiresAt`
+**verificationTokens** ✅ — admin/CLI-issued password reset links only (D2): `{ userId, purpose: "password_reset", tokenHash (unique), issuedBy → users | null (CLI), expiresAt (30 min, TTL), usedAt? }` · `{userId:1, purpose:1}`. Issuing a new link deletes earlier unused ones; consumption is an atomic `usedAt: null → now` update.
 
-**loginAttempts** — `{ emailHash, ipPrefix, success, reason, at }` · `{emailHash:1, at:-1}` · `{ipPrefix:1, at:-1}` · TTL 30 d on `at`
+**loginAttempts** ✅ — `{ identifierHash (HMAC), ipHash (HMAC), userId?, success, reason: ok|bad_credentials|suspended|locked, at }` · `{identifierHash:1, at:-1}` · `{ipHash:1, at:-1}` · TTL 30 d on `at`. No raw emails, usernames or IPs.
+
+**websiteSettings** ✅ (moved up from §1.8; implemented early for `auth.registrationOpen`)
+**auditLogs** ✅ (see §1.9; `ipHash` instead of `ipPrefix`)
 
 ### 1.2 Authors
 

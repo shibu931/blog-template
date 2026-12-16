@@ -18,11 +18,10 @@ test("cron endpoint rejects unauthenticated calls", async ({ request }) => {
   expect((await res.json()).error.code).toBe("UNAUTHENTICATED");
 });
 
-test("health endpoint reports degraded without leaking details", async ({ request }) => {
-  const res = await request.get("/api/health", { timeout: 30_000 });
-  expect(res.status()).toBe(503);
-  const body = await res.json();
-  expect(body).toEqual({ status: "degraded", checks: { content: "fail", analytics: "fail" } });
+test("health endpoint reports coarse status only", async ({ request }) => {
+  const res = await request.get("/api/health");
+  expect(res.status()).toBe(200);
+  expect(await res.json()).toEqual({ status: "ok", checks: { content: "ok", analytics: "ok" } });
   expect(res.headers()["cache-control"]).toBe("no-store");
 });
 

@@ -24,9 +24,28 @@ Report vulnerabilities privately to the project owner. Do not open public issues
 | HTTP headers | CSP (baseline), HSTS (2 years, preload), `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN` + `frame-ancestors 'self'`, strict Referrer-Policy, restrictive Permissions-Policy, no `X-Powered-By`. | `next.config.ts` | e2e |
 | Database | `strictQuery` on; indexes managed explicitly in production. | `src/server/db` | `tests/integration/db.test.ts` |
 
+### Phase 2 — Authentication & RBAC
+
+| Area | Control | Where | Tested |
+|---|---|---|---|
+| Passwords | Argon2id (19 MiB, t=2, p=1), 10–128 chars, not containing username/email local part, not trivially repetitive; transparent rehash when parameters change. | `src/server/crypto/password.ts`, `src/modules/users/schemas.ts` | unit + integration |
+| Sessions | 256-bit random tokens; only SHA-256 stored; HttpOnly, SameSite=Lax, Secure + `__Host-` prefix over HTTPS; 30-day sliding expiry; TTL cleanup; per-device list with revoke and "sign out everywhere else". | `src/modules/sessions`, `src/modules/auth/cookie.ts` | integration + e2e |
+| Revocation | Sign-out deletes the server session. Password change revokes other sessions; password reset and suspension revoke all. Role changes apply on the next request. | `src/modules/auth/service.ts`, `src/modules/users/service.ts` | integration + e2e |
+| Brute force | Per-identifier (8 failures) and per-IP (40) lockout in a 15-minute window, counted for unknown identifiers too (no enumeration via lockout); action-level rate limits on sign-in/up/reset; constant-time dummy hash for unknown users; uniform error message. | `src/modules/auth/service.ts` | integration |
+| Login monitoring | `loginAttempts` (30-day TTL) with HMAC-ed identifiers/IPs; lockout triggers a warning log. Admin alerting arrives with notifications (Phase 8). | `src/modules/auth/model.ts` | integration |
+| Sign-up abuse | Registration toggle (`auth.registrationOpen`), 5 sign-ups/IP/hour, honeypot field, role forced to Registered User server-side. | `src/modules/auth/service.ts` | integration + e2e |
+| Password reset (no email) | Admin-issued (rank-checked) or CLI-issued single-use links, 30 min, hashed at rest; earlier links invalidated; atomic consume (one concurrent use); page sends no Referer. | `issuePasswordResetLink`, `/reset-password` | integration |
+| Authorization | Permission catalog in code; roles in DB; `requirePermission`/`defineAction` gates; rank rules (manage only strictly lower ranks; cannot grant roles you do not fully hold); Super-Admin-only permissions; last active Super Admin cannot be demoted or suspended; missing role → no permissions. | `src/modules/rbac`, `src/modules/users/service.ts` | role × permission matrix + integration |
+| Server Actions | Every action defined with `defineAction` (explicit access, Zod input, rate limit, error masking); enforced by a test that scans all `actions.ts` files. | `src/server/actions/define-action.ts` | integration |
+| Open redirects | `next` parameters accepted only as same-site paths. | `src/lib/safe-redirect.ts` | unit + integration |
+| Audit | Sign-up/in, password change/reset, reset-link issue, session revocation, role change, suspension, settings changes — written in the same transaction as the change where applicable. | `src/modules/audit` | integration |
+| Proxy | `/admin`, `/account`: optimistic redirect without cookie + cookie max-age refresh. Never used for authorization. | `src/proxy.ts` | e2e |
+
 ### Known limitations (tracked)
 
 - **Public-page CSP allows `'unsafe-inline'` scripts**, because nonces force dynamic rendering of cached pages. Mitigation: public pages never render unsanitized HTML (Phase 5/7). `/admin` and `/account` get a strict nonce CSP in Phase 3.
+- **Sign-up reveals whether an email/username is taken** (unavoidable without email verification); mitigated by per-IP sign-up rate limits.
+- **Role permission changes take up to 30 s** to reach other server instances (in-process role cache).
 - **No email verification / OTP** by product decision (ARCHITECTURE.md §16.2). Consequences: email addresses are unverified; there is no email-based password reset (admin-issued single-use reset links instead); sign-up abuse is limited by rate limits and bot checks, not email confirmation.
 
 ## Rules for contributors

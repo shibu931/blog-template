@@ -13,6 +13,7 @@ Object.assign(process.env, {
   MONGODB_DB: `test_content_${worker}`,
   ANALYTICS_MONGODB_DB: `test_analytics_${worker}`,
   CRON_SECRET: "test-cron-secret-0123456789abcdefghijklmnop",
+  AUTH_SECRET: "test-auth-secret-0123456789abcdefghijklmnop",
   RATE_LIMIT_STORE: "memory",
   LOG_LEVEL: "silent",
 });

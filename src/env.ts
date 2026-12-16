@@ -34,6 +34,12 @@ const schema = z.object({
   /** Bearer secret for /api/cron/* (Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`). */
   CRON_SECRET: z.string().min(32, "CRON_SECRET must be at least 32 characters"),
 
+  /**
+   * Key for HMAC-ing identifiers we must not store in clear (IP addresses, login
+   * identifiers in loginAttempts). Rotating it only resets lockout/rate-limit history.
+   */
+  AUTH_SECRET: z.string().min(32, "AUTH_SECRET must be at least 32 characters"),
+
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
 
   RATE_LIMIT_STORE: z.enum(["mongo", "memory"]).default("mongo"),
