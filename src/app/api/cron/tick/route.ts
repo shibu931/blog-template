@@ -1,0 +1,34 @@
+import { connection } from "next/server";
+import { env } from "@/env";
+import { errors, isExpectedError, toHttpResponse } from "@/server/errors";
+import { getRequestId, hasBearerSecret } from "@/server/http";
+import { registerAllJobs } from "@/server/jobs/handlers";
+import { drainJobs } from "@/server/jobs/queue";
+import { requestLogger } from "@/server/log/logger";
+
+/**
+ * Drains due background jobs within a time budget.
+ *
+ * Triggered by Vercel Cron (GET, daily on Hobby — see vercel.json) and optionally by an
+ * external pinger (cron-job.org / GitHub Actions) every few minutes. Both must send
+ * `Authorization: Bearer $CRON_SECRET`.
+ */
+export const maxDuration = 60;
+
+async function handle(request: Request): Promise<Response> {
+  await connection();
+  const log = requestLogger(getRequestId(request.headers), { route: "cron/tick" });
+  try {
+    if (!hasBearerSecret(request.headers, env().CRON_SECRET)) throw errors.unauthenticated("Invalid cron secret.");
+    registerAllJobs();
+    const result = await drainJobs({ budgetMs: 45_000 });
+    log.info(result, "cron tick finished");
+    return Response.json(result, { headers: { "cache-control": "no-store" } });
+  } catch (err) {
+    if (!isExpectedError(err)) log.error({ err }, "cron tick failed");
+    return toHttpResponse(err);
+  }
+}
+
+export const GET = handle;
+export const POST = handle;
