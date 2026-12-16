@@ -11,7 +11,7 @@ describe("admin navigation", () => {
     expect(hrefsFor("super_admin")).toEqual(all);
     expect(hrefsFor("admin")).toEqual(all);
     expect(hrefsFor("moderator")).toEqual(["/admin", "/admin/notifications", "/admin/posts"]);
-    expect(hrefsFor("author")).toEqual(["/admin", "/admin/notifications", "/admin/posts"]);
+    expect(hrefsFor("author")).toEqual(["/admin", "/admin/notifications", "/admin/posts", "/admin/author"]);
     expect(hrefsFor("user")).toEqual([]);
   });
 

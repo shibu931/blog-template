@@ -50,7 +50,7 @@ Revocation = document deletion (sign out, revoke, password change/reset, suspens
 
 ### 1.2 Authors
 
-**authors** (1:1 public profile of a user; public pages never read `users`) ✅ *core implemented (Phase 4): `userId` (unique), `slug` (unique, from the username), `displayName`, `bio`, `status`, `joinedAt`; created on a user's first post and linked through `users.authorId`. The remaining fields arrive with author profiles (Phase 6).*
+**authors** (1:1 public profile of a user; public pages never read `users`) ✅ *implemented (Phases 4 and 6): `userId` (unique), `slug` (unique, from the username), `displayName`, `bio`, `expertise[]` (≤ 10 topics), `socials{website, twitter, github, linkedin, mastodon}` (http(s) URLs), `verified`/`verifiedAt`/`verifiedBy`, `followerCount`, `status`, `joinedAt`. Created on a user's first post and linked through `users.authorId`. Avatar/cover (media, Phase 8), per-author permission overrides and job-maintained stats are not implemented; the author dashboard computes post figures from `posts` on demand, and `followerCount` is kept exact by the follows module in the same transaction as each follow.* Fields below that are marked in the original design but not listed above are still planned.
 | Field | Type | Notes |
 |---|---|---|
 | userId | → users | unique |
@@ -65,7 +65,7 @@ Revocation = document deletion (sign out, revoke, password change/reset, suspens
 | joinedAt | Date | |
 Indexes: `{userId:1}` unique · `{slug:1}` unique · `{status:1, 'stats.score':-1}` · `{'stats.views30d':-1}`
 
-**follows** — `{ userId, authorId, createdAt }` · unique `{userId:1, authorId:1}` · `{authorId:1, createdAt:-1}`
+**follows** ✅ *implemented (Phase 6)* — `{ userId, authorId, createdAt }` · unique `{userId:1, authorId:1}` · `{authorId:1, createdAt:-1}` · `{userId:1, createdAt:-1, _id:-1}`. Following is idempotent; `authors.followerCount` changes only when a row is really inserted or deleted.
 
 ### 1.3 Content
 

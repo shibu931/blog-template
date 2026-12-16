@@ -409,3 +409,69 @@ export async function listAuthorFilterOptions(actor: Actor): Promise<AuthorSumma
   if (!readsAllPosts(actor)) return [];
   return listAuthorSummaries();
 }
+
+// ---------------------------------------------------------------------------------------
+// Author dashboard (Phase 6)
+// ---------------------------------------------------------------------------------------
+
+export interface AuthorPostStatsDTO {
+  byStatus: Record<PostStatus, number>;
+  total: number;
+  words: number;
+  trashed: number;
+  lastPublishedAt: string | null;
+  recent: { id: string; title: string; status: PostStatus; updatedAt: string }[];
+}
+
+/**
+ * Real figures about one author's posts. Allowed for the author themself and for roles that
+ * read any post or any author's analytics; anyone else gets NOT_FOUND (no existence leak).
+ * Views and engagement arrive with analytics (Phase 9).
+ */
+export async function getAuthorPostStats(actor: Actor, authorId: string): Promise<AuthorPostStatsDTO> {
+  if (!Types.ObjectId.isValid(authorId)) throw errors.notFound("Author not found.");
+  const own = actor.authorId === authorId;
+  if (!own && !can(actor, "post.read.any") && !can(actor, "analytics.author.any")) {
+    throw errors.notFound("Author not found.");
+  }
+  const id = new Types.ObjectId(authorId);
+  const [groups, trashed, recent, lastLive] = await Promise.all([
+    Posts().aggregate<{ _id: PostStatus; n: number; words: number }>([
+      { $match: { authorId: id, deletedAt: null } },
+      { $group: { _id: "$status", n: { $sum: 1 }, words: { $sum: "$derived.wordCount" } } },
+    ]),
+    Posts().countDocuments({ authorId: id, deletedAt: { $ne: null } }),
+    Posts()
+      .find({ authorId: id, deletedAt: null })
+      .sort({ updatedAt: -1, _id: -1 })
+      .limit(5)
+      .select("title status updatedAt")
+      .lean<{ _id: Types.ObjectId; title: string; status: PostStatus; updatedAt: Date }[]>(),
+    Posts()
+      .findOne({ authorId: id, deletedAt: null, live: { $ne: null } })
+      .sort({ "live.publishedAt": -1 })
+      .select("live.publishedAt")
+      .lean<{ live?: { publishedAt: Date } }>(),
+  ]);
+  const byStatus = Object.fromEntries(POST_STATUSES.map((s) => [s, 0])) as Record<PostStatus, number>;
+  let total = 0;
+  let words = 0;
+  for (const g of groups) {
+    byStatus[g._id] = g.n;
+    total += g.n;
+    words += g.words;
+  }
+  return {
+    byStatus,
+    total,
+    words,
+    trashed,
+    lastPublishedAt: lastLive?.live?.publishedAt ? lastLive.live.publishedAt.toISOString() : null,
+    recent: recent.map((p) => ({
+      id: p._id.toString(),
+      title: p.title,
+      status: p.status,
+      updatedAt: p.updatedAt.toISOString(),
+    })),
+  };
+}

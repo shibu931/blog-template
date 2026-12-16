@@ -95,6 +95,21 @@ Post access is decided per post by the workflow rules in `src/modules/posts/work
 | `searchTagsAction` | auth + (`post.create` or `post.update.any` or `tag.manage`) | `{ q (≤100) }` | `[{ id, name }]` — tag picker, name prefix |
 | `searchPostsAction` | `dashboard.access` | `{ q (≤100) }` | `[{ id, title, status }]` (≤ 8) — command palette; same scope as the post list |
 
+### `@/modules/authors/actions`
+
+| Action | Access | Input | Result |
+|---|---|---|---|
+| `updateOwnAuthorProfileAction` | `post.create` · 30/h | `{ displayName, slug, bio ≤2000, expertise[≤10], socials{website,twitter,github,linkedin,mastodon} }` | `{ slug }` — only the caller's own profile; unique slug (`VALIDATION` on `slug`); audited |
+| `updateAuthorAction` | `author.manage` · 60/h | the same + `{ id }` | `{ slug }` — any author |
+| `verifyAuthorAction` | `author.verify` · 60/h | `{ id, verified }` | `{ verified }` — idempotent; notifies the author once when verified |
+
+### `@/modules/follows/actions`
+
+| Action | Access | Input | Result |
+|---|---|---|---|
+| `followAuthorAction` | auth · 60/h | `{ authorId }` | `{ following: true, followerCount }` — idempotent; not yourself (`UNPROCESSABLE`), unknown or suspended author `NOT_FOUND` |
+| `unfollowAuthorAction` | auth · 60/h | `{ authorId }` | `{ following: false }` — idempotent |
+
 ### `@/modules/categories/actions`
 
 | Action | Access | Input | Result |
@@ -119,6 +134,7 @@ Post access is decided per post by the workflow rules in `src/modules/posts/work
 |---|---|
 | `/sign-in`, `/sign-up` | Redirect to `/account` when already signed in. `?next=` honoured for same-site paths. Sign-up hidden when registration is closed. |
 | `/reset-password?token=…` | Validates the token before showing the form. `Referrer-Policy: no-referrer`. |
+| `/account/author`, `/account/preferences`, `/account/following` | Own author profile (roles with `post.create`), editor preference, followed authors with unfollow. |
 | `/account`, `/account/security` | Profile; password change and session management. Proxy redirects to sign-in without a cookie; the layout and pages re-check the session. Strict nonce CSP. Shows a Dashboard link to holders of `dashboard.access`. |
 
 ## Pages (dashboard)
@@ -137,6 +153,9 @@ All under `/admin`: rendered per request, strict nonce CSP, `noindex`. Without a
 | `/admin/posts/new` | `post.create` | New draft. |
 | `/admin/posts/[id]` | readable post (else 404) | Editor (read-only with the reason when it can't be edited), status panel with the allowed workflow actions, editorial notes, trash/restore. |
 | `/admin/posts/[id]/revisions` | readable post | History, side-by-side field changes and word-level body diff (`?from=&to=` revision ids), restore with `post.revision.restore`. |
+| `/admin/authors` | `author.manage` | Search (`q`), `verified` (`yes`/`no`); sort name / joined / followers. |
+| `/admin/authors/[id]` | `author.manage` | Edit any profile; verify with `author.verify`; post figures when the viewer may read them. |
+| `/admin/author` | `post.create` | "My writing": real counts by status, words, latest publication, followers, recent posts. Views arrive with analytics (Phase 9). |
 | `/admin/categories` | `category.manage` | Tree: create, edit, add subcategory, move, reorder, delete with post reassignment. |
 | `/admin/tags` | `tag.manage` | Search, sort by posts or creation date, create, edit, delete. |
 | `/admin/settings` (workflow card) | `settings.site` | Require review; publish on approval. |

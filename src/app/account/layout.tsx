@@ -16,8 +16,12 @@ export const instant = false;
 
 const NAV = [
   { href: "/account", label: "Profile" },
+  { href: "/account/preferences", label: "Preferences" },
+  { href: "/account/following", label: "Following" },
   { href: "/account/security", label: "Security" },
 ] as const;
+
+const AUTHOR_LINK = { href: "/account/author", label: "Author profile" } as const;
 
 export default async function AccountLayout({ children }: LayoutProps<"/account">) {
   const auth = await getAuth();
@@ -41,11 +45,13 @@ export default async function AccountLayout({ children }: LayoutProps<"/account"
       </header>
       <div className="flex flex-col gap-8 md:flex-row">
         <nav aria-label="Account" className="flex gap-1 md:w-40 md:flex-col">
-          {NAV.map((item) => (
-            <Link key={item.href} href={item.href} className="rounded-md px-3 py-2 text-sm hover:bg-muted">
-              {item.label}
-            </Link>
-          ))}
+          {[...NAV.slice(0, 1), ...(can(auth.actor, "post.create") ? [AUTHOR_LINK] : []), ...NAV.slice(1)].map(
+            (item) => (
+              <Link key={item.href} href={item.href} className="rounded-md px-3 py-2 text-sm hover:bg-muted">
+                {item.label}
+              </Link>
+            ),
+          )}
         </nav>
         <main className="min-w-0 flex-1">{children}</main>
       </div>

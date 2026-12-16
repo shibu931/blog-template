@@ -1,7 +1,7 @@
 # Development Progress
 
 ## Current phase
-**Phase 5 — Rich text editor: complete (2026-12-16), not yet committed.** Phase 4 committed as `534f162`. Next: Phase 6 (awaiting go-ahead).
+**Phase 6 — Authors & users: complete (2026-12-16), not yet committed.** Phase 5 committed as `bc90839`. Next: Phase 7 — Public website & themes (awaiting go-ahead).
 
 ## Completed
 
@@ -56,6 +56,18 @@
 | 2026-12-16 | 5 | Renderer for every node: server-side Shiki highlighting, click-to-load embed facade, re-sanitized custom HTML; CSP `frame-src` for YouTube/Vimeo only |
 | 2026-12-16 | 5 | Autosave with recovery banner; conflict panel (compare / load latest / overwrite); the edit form no longer remounts on version changes |
 | 2026-12-16 | 5 | Checks panel, search-result preview, local writing assistant (readability, keywords) behind a `WritingAssistant` interface |
+| 2026-12-16 | 6 | Author profiles: bio, topics, social links, slug, verification, follower count; self-service editor (`/account/author`) and admin editor |
+| 2026-12-16 | 6 | Admin Authors list (search, verification filter, sort) and detail (edit, verify with notification, post figures) |
+| 2026-12-16 | 6 | Author dashboard "My writing" with real post figures; `getAuthorPostStats` scoped to the author and reviewers |
+| 2026-12-16 | 6 | Follows module (idempotent follow/unfollow, exact counts under concurrency) and `/account/following`; `/account/preferences` (editor mode) |
+
+## Files created / modified in Phase 6
+
+- Modules: `src/modules/authors/{model,schemas,shared,service,queries,actions,index}.ts` + `components/{author-profile-form,verify-author-button}.tsx`; `src/modules/follows/**` (new); `users/components/preferences-form.tsx`; `posts/queries.ts` (`getAuthorPostStats`)
+- App: `account/{author,preferences,following}/page.tsx`, `account/layout.tsx`; `admin/authors/{page,[id]/page}.tsx`, `admin/author/page.tsx`; `admin/_lib/nav.ts`, `_components/nav-icon.tsx`
+- Server: `src/server/db/all-models.ts`
+- Tests: `tests/integration/authors.test.ts`, `tests/e2e/authors.spec.ts`, `tests/unit/admin-nav.test.ts`
+- Docs: all
 
 ## Files created / modified in Phase 5
 
@@ -113,6 +125,13 @@
 
 ## Tests completed
 
+| Suite (Phase 6) | Result |
+|---|---|
+| `npm run check` (typecheck, lint, tests, build) | ✔ |
+| `npm test` — 30 files, **346 tests** (adds: profile edit/ownership/audit, slug and link validation, admin edit and verify (idempotent, one notification), admin list filters, follow idempotency and concurrent counts, self/unknown follow refusal, author figures scoping) | ✔ |
+| `npm run test:e2e` — **20 tests** (adds: author edits profile and preference, sees dashboard, cannot open the admin author list; admin verifies) | ✔ |
+
+
 | Suite (Phase 5) | Result |
 |---|---|
 | `npm run check` (typecheck, lint, tests, build) | ✔ |
@@ -155,7 +174,8 @@ Spec scenarios covered so far: **2** (moderator cannot access Super Admin settin
 
 ## Pending tasks — next
 
-- [ ] Phase 6 onward per the roadmap (ARCHITECTURE.md §15). Carried forward from Phase 5: images/figures/galleries (Phase 8), internal-link picker (Phase 7), more embed providers, themed preview (Phase 7)
+- [ ] Phase 7 (public website, themes, search, caching) per ARCHITECTURE.md §15
+- [ ] Carried forward: bookmarks and comments in the user dashboard (Phase 8), avatars/covers (Phase 8), public author page + follow button + author-slug redirects (Phase 7), images/figures (Phase 8), internal-link picker (Phase 7), more embed providers, themed preview (Phase 7)
 
 ## Known bugs / limitations
 
@@ -207,3 +227,6 @@ Spec scenarios covered so far: **2** (moderator cannot access Super Admin settin
 | A35 | Edit form follows server version only when clean; conflicts keep the author's text and offer compare / load latest / overwrite | Implemented |
 | A36 | Editor mode is a per-user preference; forcing a mode per role deferred | Implemented (partial) |
 | A37 | Writing assistant behind an interface with a local default; unsupported capabilities are reported, not faked | Implemented |
+| A38 | Author profile = public data only; verification is a separate permission (`author.verify`) and not part of the self-edit schema | Implemented |
+| A39 | Follows in their own module; the follower counter changes only with an inserted/deleted row, in one transaction; no module writes another's collection | Implemented |
+| A40 | Author figures computed on demand from posts (no job-maintained stats yet), scoped to the author and reviewers | Implemented |

@@ -23,6 +23,8 @@ export {
   countPostsByStatus,
   searchPostsForActor,
   getPostForEditor,
+  getAuthorPostStats,
+  type AuthorPostStatsDTO,
   listRevisions,
   compareRevisions,
   listAuthorFilterOptions,

@@ -75,6 +75,15 @@ Report vulnerabilities privately to the project owner. Do not open public issues
 | Autosave drafts | One per (post, user), same validation and permission checks as a save (`canEditContent`, readable post), never public, visible only to its owner; 30-day expiry. Other users get `NOT_FOUND`. | `src/modules/posts/service.ts` | integration |
 | Editor preference | `setEditorModeAction` changes only the caller's own `preferences.editorMode`. | `src/modules/users` | e2e |
 
+### Phase 6 — Authors & users
+
+| Area | Control | Where | Tested |
+|---|---|---|---|
+| Profile ownership | An author can change only their own profile (`userId` from the session, never from input); editing another author needs `author.manage`, verification needs `author.verify`. Verification and status are not part of the self-edit schema, so a client cannot send them. | `src/modules/authors/service.ts` | integration |
+| Profile input | Display name, bio, topics and links are length-limited; links must be http(s) URLs; slugs are unique (concurrent duplicates map to a field error). Text is rendered by React (escaped). Every change is audited in the same transaction. | `src/modules/authors/schemas.ts` | integration |
+| Author figures | Post figures are returned only to the author themself or to roles that read any post / any author's analytics; others get `NOT_FOUND`. The admin author list, detail and edits re-check `author.manage` in the query/service, not only in the page. | `src/modules/posts/queries.ts`, `authors/queries.ts` | integration + e2e |
+| Following | Users follow only active authors, never themselves; follow and unfollow are idempotent and keep `followerCount` exact under concurrency (count changes with the row, in one transaction). A user lists and removes only their own follows. | `src/modules/follows` | integration |
+
 ### Known limitations (tracked)
 
 - **Public-page CSP allows `'unsafe-inline'` scripts**, because nonces force dynamic rendering of cached pages. Mitigation: public pages never render unsanitized HTML (Phase 5/7). `/admin` and `/account` have the strict nonce CSP (Phase 3).

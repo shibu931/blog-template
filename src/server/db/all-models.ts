@@ -2,6 +2,7 @@ import "server-only";
 import { AuditLogs } from "@/modules/audit";
 import { LoginAttempts, ResetTokens } from "@/modules/auth";
 import { Authors } from "@/modules/authors";
+import { Follows } from "@/modules/follows";
 import { Categories } from "@/modules/categories";
 import { Notifications } from "@/modules/notifications";
 import { PostAutosaves, PostRevisions, Posts } from "@/modules/posts";
@@ -38,4 +39,5 @@ export const ALL_MODELS = [
   Posts,
   PostRevisions,
   PostAutosaves,
+  Follows,
 ] as const;

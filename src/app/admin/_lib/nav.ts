@@ -5,7 +5,17 @@ import type { Permission } from "@/modules/rbac/shared";
  * enforces its own permission regardless (hiding links is cosmetic).
  * Only pages that exist are listed: later phases add content, media, moderation, etc.
  */
-export type NavIcon = "overview" | "users" | "audit" | "settings" | "notifications" | "posts" | "categories" | "tags";
+export type NavIcon =
+  | "overview"
+  | "users"
+  | "audit"
+  | "settings"
+  | "notifications"
+  | "posts"
+  | "categories"
+  | "tags"
+  | "authors"
+  | "writing";
 
 export interface NavItem {
   title: string;
@@ -58,6 +68,13 @@ export const ADMIN_NAV: NavGroup[] = [
         anyOf: ["category.manage"],
         keywords: ["sections", "taxonomy"],
       },
+      {
+        title: "My writing",
+        href: "/admin/author",
+        icon: "writing",
+        anyOf: ["post.create"],
+        keywords: ["author dashboard", "my posts", "stats"],
+      },
       { title: "Tags", href: "/admin/tags", icon: "tags", anyOf: ["tag.manage"], keywords: ["labels", "taxonomy"] },
     ],
   },
@@ -65,6 +82,13 @@ export const ADMIN_NAV: NavGroup[] = [
     label: "People",
     items: [
       { title: "Users", href: "/admin/users", icon: "users", anyOf: ["user.read"], keywords: ["accounts", "roles"] },
+      {
+        title: "Authors",
+        href: "/admin/authors",
+        icon: "authors",
+        anyOf: ["author.manage"],
+        keywords: ["writers", "verify", "profiles"],
+      },
     ],
   },
   {
