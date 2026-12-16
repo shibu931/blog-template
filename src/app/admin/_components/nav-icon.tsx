@@ -1,4 +1,14 @@
-import { Bell, LayoutDashboard, ScrollText, Settings, Users, type LucideIcon } from "lucide-react";
+import {
+  Bell,
+  FileText,
+  FolderTree,
+  LayoutDashboard,
+  ScrollText,
+  Settings,
+  Tags,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import type { NavIcon } from "../_lib/nav";
 
 const ICONS: Record<NavIcon, LucideIcon> = {
@@ -7,6 +17,9 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   users: Users,
   settings: Settings,
   audit: ScrollText,
+  posts: FileText,
+  categories: FolderTree,
+  tags: Tags,
 };
 
 export function NavIconGlyph({ icon, className }: { icon: NavIcon; className?: string }) {

@@ -51,6 +51,19 @@ Report vulnerabilities privately to the project owner. Do not open public issues
 | Notifications | Only created by server code (no action lets a user notify someone). Mark-read touches only the caller's own notifications. Links are kept only when they are same-site paths. | `src/modules/notifications` | integration |
 | Data exposure | Admin tables use DTOs (no password hashes); reset links are shown once and never stored in plain text. | `toUserDTO`, user detail page | integration |
 
+### Phase 4 — Content core
+
+| Area | Control | Where | Tested |
+|---|---|---|---|
+| Post access | Every post operation loads the post and decides with pure workflow rules (`canReadPost`, `canEditContent`, `allowedActions`, `canDeletePost`…) from ownership, status and permissions. A post the caller may not read answers `NOT_FOUND`, so other authors' drafts are not even confirmed to exist. Admin lists, counts and the command-palette search are scoped in the query (`authorId` for authors) and filters cannot widen the scope. | `src/modules/posts/{workflow,service,queries}.ts` | unit (every transition per role) + integration + e2e (spec 1) |
+| Public exposure | Public code reads only the `live` copy through one filter: public copy exists, its time has come, not archived/flagged, not in the trash. Drafts, pending edits, editorial notes and revisions are never selected by public queries. | `src/modules/posts/public.ts` | integration (spec 3, 4, 9) + e2e |
+| Workflow integrity | Transitions run in transactions with a status precondition (`updateOne({_id, status})`), so two concurrent decisions cannot both apply; editor saves carry `baseVersion` and fail with `CONFLICT` instead of overwriting. Reviewers cannot approve their own posts. | `src/modules/posts/service.ts` | integration |
+| Content validation | The body is stored as a document whose schema allows only known node types and attributes; links must be `http(s)`, `mailto` or same-site paths (`javascript:`, `data:` and protocol-relative URLs are rejected). Public rendering maps nodes to React elements (no HTML strings); external links get `rel="noopener noreferrer nofollow ugc"`. | `src/editor/document.ts`, `src/editor/render.tsx` | unit |
+| Audit & history | Create, update (changed fields), every transition, notes, trash/restore, revision restore, and category/tag changes are audited in the same transaction. Revisions are append-only; restore adds a revision. | `src/modules/posts`, `categories`, `tags` | integration |
+| Taxonomy integrity | Category moves reject cycles and excess depth; deletes refuse while subcategories exist and move posts atomically; tag deletes unlink posts atomically. | `src/modules/categories/{service,actions}.ts`, `src/modules/tags/actions.ts` | integration |
+| Slugs & redirects | Slugs validated (`[a-z0-9-]`, ≤ 80); a slug used by another post's working or public copy, or by a redirect to another post, cannot be taken; redirects are kept free of chains and loops. | `src/modules/posts/service.ts`, `src/modules/redirects` | integration |
+| Notifications | Workflow notifications go to the post's author only, never to the actor themself; links are same-site paths. | `notifyAuthor` | integration |
+
 ### Known limitations (tracked)
 
 - **Public-page CSP allows `'unsafe-inline'` scripts**, because nonces force dynamic rendering of cached pages. Mitigation: public pages never render unsanitized HTML (Phase 5/7). `/admin` and `/account` have the strict nonce CSP (Phase 3).
@@ -58,6 +71,8 @@ Report vulnerabilities privately to the project owner. Do not open public issues
 - **Client IP comes from `x-forwarded-for`** (first entry), as Vercel's edge sets it. Per-IP rate limits, lockouts and IP hashes rely on it. Self-hosting requires a reverse proxy that overwrites (not appends to) this header; without one, clients can forge it to evade per-IP limits. Per-identifier lockout still applies.
 - **Sign-up reveals whether an email/username is taken** (unavoidable without email verification); mitigated by per-IP sign-up rate limits.
 - **Role permission changes take up to 30 s** to reach other server instances (in-process role cache).
+- **Public post pages render per request (Phase 4 interim):** with Cache Components, a not-found or redirect decided while rendering is streamed after a `200` status (Next adds `noindex` to the not-found page; redirects are performed by the client). Crawlers may report soft 404s. Fixed in Phase 7 by on-demand prerendering of cached post pages (or a proxy lookup) so these become real `404`/`308` responses.
+- **Members-only posts** hide the body from guests on the page, but members-only is a presentation rule until member features (Phase 12): there is no paywall-grade protection of the stored content beyond that.
 - **No email verification / OTP** by product decision (ARCHITECTURE.md §16.2). Consequences: email addresses are unverified; there is no email-based password reset (admin-issued single-use reset links instead); sign-up abuse is limited by rate limits and bot checks, not email confirmation.
 
 ## Rules for contributors
@@ -66,5 +81,6 @@ Report vulnerabilities privately to the project owner. Do not open public issues
 2. Parse every external input with Zod into primitives before it reaches a query. Never pass request objects, or user-controlled keys, into Mongoose filters, projections or sort.
 3. Never return Mongoose documents to the client; map to a DTO for the audience.
 4. Never log request bodies, tokens or passwords; add new sensitive field names to the logger's redact list.
-5. Never render user HTML except through the sanitizer (Phase 5).
+5. Never render user HTML except through the sanitizer (Phase 5). Post content is rendered from the validated document by `src/editor/render.tsx`, never with `dangerouslySetInnerHTML`.
 6. Outbound HTTP to user-supplied URLs must go through the SSRF-safe fetch helper (Phase 8/11).
+7. Public code reads posts only through `src/modules/posts/public.ts` (`publicPostFilter`); never query `posts` for readers directly.

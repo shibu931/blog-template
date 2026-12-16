@@ -1,7 +1,7 @@
 import { test as base, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { PASSWORD } from "./fixtures";
 
-export { E2E_ADMIN, PASSWORD } from "./fixtures";
+export { E2E_ADMIN, E2E_AUTHOR, E2E_AUTHOR_2, E2E_MODERATOR, PASSWORD } from "./fixtures";
 
 let seq = 0;
 

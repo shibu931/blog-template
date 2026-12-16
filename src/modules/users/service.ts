@@ -297,3 +297,21 @@ export async function assertCanManageUser(actor: Actor, userId: string): Promise
 export async function countUsersWithRole(roleKey: string): Promise<number> {
   return Users().countDocuments({ roleKey });
 }
+
+/** Links a user to their author profile (authors module). Idempotent. */
+export async function linkAuthorProfile(userId: string, authorId: string, session?: ClientSession): Promise<void> {
+  await Users().updateOne({ _id: userId }, { $set: { authorId: new Types.ObjectId(authorId) } }, { session });
+}
+
+/**
+ * Display names for attributing content (revision authors, editorial notes). Names are
+ * shown publicly as bylines anyway; usernames, emails and other details are not returned.
+ */
+export async function getDisplayNames(ids: string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(ids)].filter((id) => Types.ObjectId.isValid(id));
+  if (unique.length === 0) return new Map();
+  const docs = await Users()
+    .find({ _id: { $in: unique } }, { name: 1 })
+    .lean<{ _id: Types.ObjectId; name: string }[]>();
+  return new Map(docs.map((d) => [d._id.toString(), d.name]));
+}

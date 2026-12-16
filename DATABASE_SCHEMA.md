@@ -1,6 +1,6 @@
 # Database Schema — MongoDB / Mongoose
 
-> Status: **Proposal, awaiting approval.** Updated as each phase implements its collections.
+> Status: approved design; collections marked ✅ are implemented (last update: Phase 4). Updated as each phase implements its collections.
 
 Conventions:
 - All documents have `_id: ObjectId`, `createdAt`, `updatedAt` (Mongoose timestamps) and `schemaVersion: number` unless noted otherwise.
@@ -50,7 +50,7 @@ Revocation = document deletion (sign out, revoke, password change/reset, suspens
 
 ### 1.2 Authors
 
-**authors** (1:1 public profile of a user; public pages never read `users`)
+**authors** (1:1 public profile of a user; public pages never read `users`) ✅ *core implemented (Phase 4): `userId` (unique), `slug` (unique, from the username), `displayName`, `bio`, `status`, `joinedAt`; created on a user's first post and linked through `users.authorId`. The remaining fields arrive with author profiles (Phase 6).*
 | Field | Type | Notes |
 |---|---|---|
 | userId | → users | unique |
@@ -69,59 +69,58 @@ Indexes: `{userId:1}` unique · `{slug:1}` unique · `{status:1, 'stats.score':-
 
 ### 1.3 Content
 
-**posts**
+**posts** ✅ *implemented (Phase 4)*
+
+The top level is the **working copy** (what editors edit). `live` is the **public copy**, written only by publish/schedule. `status` describes the working copy.
+
 | Field | Type | Notes |
 |---|---|---|
-| title, subtitle, excerpt | string | working copy |
-| slug | string | unique (case-insensitive collation) |
-| content | { doc: ProseMirrorJSON, contentSchemaVersion } | working copy |
-| derived | { text?, wordCount, charCount, readingTimeMin, toc[{id,level,text}], linkCount, externalLinkCount, imageCount, missingAltCount, mediaIds[], internalPostIds[] } | computed on save; `text` excluded from default projections |
-| featuredMediaId | → media? | |
-| galleryMediaIds | → media [] (≤ 50) | |
-| authorId | → authors | |
-| coAuthorIds | → authors [] (≤ 5) | optional |
-| authorSnapshot | { name, slug, avatarUrl } | display denormalization |
-| categoryId | → categories | primary (any depth) |
-| categoryPathIds | → categories [] | ancestors + self — filtering by parent includes children |
-| categorySnapshot | { name, slug, path } | |
+| title (≤160), subtitle (≤200), excerpt (≤400) | string | working copy |
+| slug | string | unique; lowercase `[a-z0-9-]`, ≤ 80 |
+| content | { doc: document JSON, schemaVersion } | working copy; validated by `postDocumentSchema` (`src/editor/document.ts`) |
+| text | string | plain text of the body; `select: false` (search, diff, analysis) |
+| derived | { wordCount, charCount, readingTimeMin, toc[{id,level,text}], linkCount, externalLinkCount } | computed on every save |
+| authorId | → authors | byline and ownership |
+| categoryId | → categories? | one category at any depth; "category + subcategories" is resolved at query time from `categories.ancestors` (decision A21: no `categoryPathIds`/snapshots to keep in sync) |
 | tagIds | → tags [] (≤ 20) | |
-| seo | { title, description, canonicalUrl, focusKeyword, secondaryKeywords[], og:{title,description,imageMediaId}, robots:{index,follow,noarchive,…}, schemaType, schemaExtra } | |
-| status | `draft \| pending_review \| approved \| scheduled \| published \| rejected \| archived \| flagged` | |
-| visibility | `public \| unlisted \| members` | |
-| scheduledAt | Date? | |
-| publishedAt, firstPublishedAt | Date? | |
-| live | { revisionId, title, subtitle, excerpt, content, derived(subset), seo, featuredMediaId, categoryId, tagIds, publishedAt, updatedAt }? | **what the public site renders**; set on publish |
-| headRevisionId | → postRevisions | latest saved revision |
-| version | number | optimistic concurrency |
-| editorialNotes | [{ by, text, at, blockId? }] (≤ 200, older moved to moderationActions) | |
-| source | { type: `original\|syndicated\|guest\|imported`, url?, attribution? } | content source info |
-| moderation | { riskScore?, band?, lastAnalysisId?, flaggedReason? } | |
-| stats | { views, uniqueViews, likes, bookmarks, comments, shares, avgEngagedMs, completionRate, statsUpdatedAt } | job-maintained |
-| deletedAt | Date? | |
+| visibility | `public \| unlisted \| members` | unlisted: by link only, never listed; members: signed-in readers |
+| seo | { title ≤70, description ≤160, canonicalUrl, focusKeyword, noindex } | |
+| source | { type: `original\|syndicated\|guest\|imported`, url, attribution } | content source info |
+| status | `draft \| pending_review \| approved \| scheduled \| published \| rejected \| archived \| flagged` | `rejected` is shown as "Changes requested" |
+| flaggedFrom | status? | restored when a moderation flag is lifted |
+| scheduledAt | Date? | set while `scheduled` |
+| firstPublishedAt | Date? | first time the post was public (or scheduled to be) |
+| live | { revisionId, slug, title, subtitle, excerpt, content, derived, seo, categoryId, tagIds, visibility, publishedAt, updatedAt }? | **the only copy public code reads**; republishing keeps `publishedAt` and sets `updatedAt` |
+| headRevisionId, revisionCount | → postRevisions, number | latest revision and its number |
+| version | number | optimistic concurrency for saves/restores (`baseVersion`) |
+| editorialNotes | [{ by → users, text ≤1000, kind: note\|submit\|approve\|reject\|flag\|unflag, at }] (last 200 kept) | internal, never public |
+| lastEditedBy | → users | |
+| deletedAt, deletedBy | Date?, → users? | trash (soft delete) |
+
+**Public visibility** (one definition, `publicPostFilter(now)` in `src/modules/posts/public.ts`): `live ≠ null` ∧ `live.publishedAt ≤ now` ∧ `status ∉ {archived, flagged}` ∧ `deletedAt = null`. Lists additionally require `live.visibility = public`.
+
 Indexes:
-- `{slug:1}` unique (collation strength 2)
+- `{slug:1}` unique · `{'live.slug':1}` unique partial (string) — public URL lookup
+- `{authorId:1, deletedAt:1, updatedAt:-1, _id:-1}` — "my posts"
+- `{deletedAt:1, status:1, updatedAt:-1, _id:-1}`, `{deletedAt:1, updatedAt:-1, _id:-1}` — admin lists (keyset pagination)
 - `{status:1, 'live.publishedAt':-1}` — public latest
-- `{categoryPathIds:1, status:1, 'live.publishedAt':-1}`
-- `{tagIds:1, status:1, 'live.publishedAt':-1}`
-- `{authorId:1, status:1, updatedAt:-1}` — author dashboards, public author page
-- `{status:1, scheduledAt:1}` partial `{status:'scheduled'}` — scheduler
-- `{status:1, 'stats.views':-1}` — popular
-- `{'derived.mediaIds':1}` — media usage tracking
-- `{'derived.internalPostIds':1}` — backlinks / broken internal links
-- `{'seo.title':1}`, `{'seo.description':1}` (hashed variants) — duplicate-meta reports
-- text index (fallback search): `live.title`(10), `live.excerpt`(4), `derived.text`(1) — Atlas Search index instead when available
+- `{'live.categoryId':1, 'live.publishedAt':-1}`, `{'live.tagIds':1, 'live.publishedAt':-1}` — public category/tag lists
+- `{categoryId:1}`, `{tagIds:1}` — counts, reassignment
+- `{status:1, scheduledAt:1}` partial `{status:'scheduled'}` — scheduler sweep
 
-**postRevisions**
-`{ postId, kind: 'snapshot'|'autosave', number (per post, snapshot only), authorUserId, reason: 'save'|'submit'|'approve'|'publish'|'restore'|'interval'|'import', title, subtitle, excerpt, content, seo, meta{categoryId, tagIds, featuredMediaId}, wordCount, contentHash, restoredFrom? }`
-Indexes: `{postId:1, number:-1}` unique partial(kind:'snapshot') · `{postId:1, authorUserId:1}` unique partial(kind:'autosave') · `{postId:1, createdAt:-1}`
-Growth: full snapshots (simple, robust restore). Optional retention policy (e.g. keep all publish/approve revisions + last 100 others) — never silent: pruning writes an audit entry and is off by default.
+Deferred to their phases: featured image and gallery (Phase 8 media), co-authors and author snapshots (Phase 6), moderation and stats sub-documents (Phases 9–10), full-text index (Phase 11 search), richer SEO fields (Phase 11).
 
-**categories**
-`{ name, slug, description, imageMediaId?, parentId?, ancestors: [{_id, slug, name}] (≤ depth limit, default 4), path (e.g. "technology/ai"), depth, order, visibility: 'public'|'hidden', seo{title, description, ogImageMediaId}, layoutOverrides?, postCount }`
-Indexes: `{path:1}` unique · `{parentId:1, order:1}` · `{'ancestors._id':1}` · `{slug:1, parentId:1}` unique
-Invariants (service + transaction): parent ≠ self; new parent not in own subtree; depth ≤ limit; moving re-writes descendants' `ancestors/path` and enqueues post `categoryPathIds/categorySnapshot` refresh; delete requires empty or reassign target.
+**postRevisions** ✅ *implemented (Phase 4)*
+`{ postId, number (per post), authorUserId, reason: 'create'|'save'|'restore', restoredFrom?: number, title, subtitle, slug, excerpt, content, text, wordCount, seo, meta{categoryId, tagIds, visibility}, contentHash, createdAt }`
+Indexes: `{postId:1, number:-1}` unique.
+A revision is written only when something it records changes (the hash of title, subtitle, slug, excerpt, document, SEO, category, tags, visibility). Workflow events (submit, approve, publish…) are recorded in the audit log and editorial notes, and `posts.live.revisionId` marks the published revision. Restoring writes a **new** revision (`reason: 'restore'`, `restoredFrom`); history is never rewritten or pruned. Autosave revisions arrive with the rich editor (Phase 5).
 
-**tags** — `{ name, slug (unique), description?, seo?, postCount }` · `{postCount:-1}`
+**categories** ✅ *implemented (Phase 4)*
+`{ name ≤60, slug, description ≤1000, parentId?, ancestors: [{_id, slug, name}], path (e.g. "technology/ai"), depth (0–3), order, visibility: 'public'|'hidden', seo{title ≤70, description ≤160}, postCount }`
+Indexes: `{path:1}` unique · `{parentId:1, slug:1}` unique · `{parentId:1, order:1}` · `{'ancestors._id':1}`
+Invariants (service, in transactions): at most 4 levels; a category cannot move under itself or its subtree; moving/renaming rewrites descendants' `ancestors`/`path`; deleting requires no subcategories, and the delete action first moves its posts (trashed ones included) to a chosen category or to none, in the same transaction. `postCount` = non-deleted posts assigned directly. Images and layout overrides arrive with media (Phase 8) and themes (Phase 7).
+
+**tags** ✅ *implemented (Phase 4)* — `{ name ≤50, nameKey (lowercase, unique), slug (unique), description ≤500, postCount }` · `{postCount:-1, _id:-1}` · `{createdAt:-1, _id:-1}`. Deleting a tag removes it from every post (working and live copies) in the same transaction.
 
 ### 1.4 Media
 
@@ -188,7 +187,7 @@ Retention: hourly 30 d (TTL on `expiresAt` set for hour grain only), daily/month
 
 ### 1.8 SEO, themes, settings
 
-**redirects** — `{ from (normalized path, unique), to, type: 301|302, source: 'manual'|'slug_change'|'import', hits, lastHitAt?, enabled }` · `{from:1}` unique. Service rejects chains > 1 hop and loops (rewrites old redirects to the new target).
+**redirects** ✅ *implemented (Phase 4; slug changes only — manual redirects and hit counting in Phase 11)* — `{ from (normalized path, unique), to (indexed), type: 301|302, source: 'manual'|'slug_change'|'import', hits, lastHitAt?, enabled }`. When a published post's URL changes, `recordMove(old, new)` removes any redirect *from* the new URL, re-points redirects that targeted the old URL (no chains), drops self-loops, then upserts `old → new`. Slugs that a redirect still uses for another post cannot be taken.
 
 **linkChecks** — `{ url, urlHash (unique), lastStatus, lastCheckedAt, error?, foundInPostIds[] (≤ 500) }` · `{lastStatus:1}` — broken-link report.
 
@@ -196,13 +195,14 @@ Retention: hourly 30 d (TTL on `expiresAt` set for hour grain only), daily/month
 
 **websiteSettings** — keyed singleton documents, each Zod-typed:
 `{ key: 'general'|'workflow'|'seo'|'analytics'|'moderation'|'comments'|'email'|'media'|'modules'|'system', value: {...}, version, updatedBy }` · unique `{key:1}`. `system` editable only with `settings.system`.
+Implemented keys: `auth` { registrationOpen } (Phase 2) and `workflow` { requireReview = true, publishOnApprove = false } (Phase 4).
 
 ### 1.9 Notifications, audit, jobs, optional
 
 **notifications** ✅ *implemented (Phase 3, in-app only; email delivery in Phase 8)*
 `{ userId, type, title (≤140), body? (≤1000), link? (same-site path only), data?, readAt?, emailStatus?: 'pending'|'sent'|'skipped'|'failed' (reserved), createdAt }`
 Indexes: `{userId:1, readAt:1, createdAt:-1}` (unread badge) · `{userId:1, createdAt:-1}` (history, keyset pagination) · TTL 180 d on `createdAt`
-Current producers: `account.role_changed`, `account.unsuspended`.
+Current producers: `account.role_changed`, `account.unsuspended`; posts (to the author, never to the actor themself): `post.approved`, `post.rejected`, `post.published` (incl. scheduled publication), `post.scheduled`, `post.flagged`, `post.unflagged`, `post.note`.
 
 **auditLogs** (append-only; no update/delete API)
 `{ at, actorUserId?, actorRole?, action (e.g. 'post.published'), targetType, targetId?, changes?: { field: [before, after] } (sensitive fields redacted), ipPrefix?, requestId, meta? }`

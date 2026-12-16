@@ -714,3 +714,32 @@ Article URLs are `/content/[slug]`; listing at `/content`; categories `/category
 - **Charts** follow one convention (`src/components/shared/charts`): single-hue series from the validated reference palette with separate light/dark steps, ≤24 px columns with 4 px rounded tops, hairline grid, hover tooltip, and a table view for every chart.
 - **Card titles** render as `h2` where a card starts a page section (`<CardTitle as="h2">`), for screen-reader navigation.
 - **shadcn's `CommandDialog`** (this version) does not include the `Command` root; wrap its content in `<Command>` or opening it crashes.
+
+### 16.8 Findings and conventions from Phase 4
+
+- **Working copy vs public copy.** A post's top-level fields are what editors change; `live` is what readers get, written only by *publish* (now) or *schedule* (later). Saving never touches `live`, so editing a published post is safe: the change waits in `draft` (for authors) until it passes the workflow again. The editor shows "Readers see an earlier version" when `live.revisionId ≠ headRevisionId`.
+- **Workflow as a pure function** (`src/modules/posts/workflow.ts`): `allowedActions(post state, actor, settings)` is the single source of truth, used by the service (enforcement) and the editor (which buttons to show). Default (`requireReview` on):
+
+  | From | Action | To | Who |
+  |---|---|---|---|
+  | draft, rejected | submit | pending_review | owner with `post.submit` |
+  | pending_review | withdraw | draft | owner, or `post.update.any` |
+  | pending_review | approve / reject (note required) | approved (published if `publishOnApprove`) / rejected | `post.review`, not the owner |
+  | approved | publish | published | owner, `post.publish.any` |
+  | draft, rejected, pending_review, published | publish | published | `post.publish.any`, or owner with `post.publish.own` (or any author when review is off) |
+  | as *publish*, if not live yet | schedule | scheduled | `post.publish.any`, or owner with `post.schedule` |
+  | scheduled | unschedule | approved | owner, `post.publish.any` |
+  | draft, rejected, approved, published | archive | archived | owner with `post.update.own`, `post.publish.any` |
+  | archived | unarchive | draft | same |
+  | live or in review | flag (reason required) | flagged | `moderation.decide` |
+  | flagged | unflag | the status before the flag | `moderation.decide` |
+
+  Content edits: owners in draft/rejected/approved/published (approved and published fall back to draft); `post.update.any` in any state except scheduled/archived (keeps the status). Delete (trash): `post.delete.any`, or the owner for a never-published draft.
+- **Scheduling without a timely cron.** Scheduling writes `live` with the future `publishedAt`; public queries require `live.publishedAt ≤ now`, so the post appears at the exact time on any plan. The `posts.publishScheduled` job (and a sweep in every cron tick, and a check before every transition) only *records* it: status → published, audit entry, author notification. On Hobby the record may lag up to a day; readers never notice. **Vercel Workflow** (§16.5) was evaluated for this and not adopted: correctness no longer depends on when anything runs, so a durable-execution dependency would add cost and moving parts for no reader-visible gain. Revisit when timely notifications matter (Phase 8).
+- **Categories resolved at query time.** Posts store one `categoryId`; "this category and its subcategories" is `categorySubtreeIds()` (one indexed query on `ancestors._id`), names come from the category documents at read time. This avoids denormalized paths/snapshots on posts that every category move would have to rewrite.
+- **Taxonomy deletes are orchestrated in the action**, inside one transaction: the posts module moves or unlinks posts, then the categories/tags module deletes. Modules never write each other's collections.
+- **Revisions** are snapshots written only when recorded content changes (stable hash), so pressing Save twice or round-tripping the body creates nothing. Workflow events are in the audit log and editorial notes instead. Restore adds a revision. Compare = changed fields + jsdiff word diff of the plain text.
+- **Slugs.** The public URL changes only when a post is (re)published with a new slug; then a 301 `old → new` is recorded and redirect chains are collapsed. Trash keeps the slug reserved. Slugs used by redirects to other posts are refused.
+- **Body input until Phase 5** is a plain-text box converted to the document format (`## `/`### `/`#### ` headings, blank-line paragraphs). Storage, derived fields (word count, reading time, TOC, links) and the renderer already use the final document model, so the rich editor replaces only the input.
+- **Cache Components and data access:** any DB query must come after something request-bound (`getAuth()`/`requireAdminPage()`, or `connection()`): the MongoDB driver reads the clock, which Next rejects during prerendering. Start guards *before* `Promise.all` with queries. The interim public post page awaits `connection()` inside its Suspense boundary; see SECURITY.md for its status-code limitation (fixed with caching in Phase 7).
+- **Ownership** is by author profile (`posts.authorId` vs `actor.authorId`). The profile is created on a user's first post and linked on the user; the auth DAL reads the user on every request, so the next request sees it.

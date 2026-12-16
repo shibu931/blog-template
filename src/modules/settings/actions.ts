@@ -15,3 +15,14 @@ export const updateAuthSettingsAction = defineAction({
     return value;
   },
 });
+
+export const updateWorkflowSettingsAction = defineAction({
+  name: "settings.updateWorkflow",
+  access: { permissions: [SETTINGS.workflow.permission] },
+  input: SETTINGS.workflow.schema,
+  handler: async ({ input, auth }) => {
+    const value = await updateSettings(auth.actor, "workflow", input);
+    revalidatePath("/admin/settings");
+    return value;
+  },
+});

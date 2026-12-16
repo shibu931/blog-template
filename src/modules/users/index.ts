@@ -12,6 +12,8 @@ export {
   updateOwnProfile,
   assertCanManageUser,
   countUsersWithRole,
+  linkAuthorProfile,
+  getDisplayNames,
   toUserDTO,
   type UserDTO,
   type CreateUserInput,

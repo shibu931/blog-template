@@ -14,6 +14,18 @@ export const SETTINGS = {
       registrationOpen: z.boolean().default(true),
     }),
   },
+  workflow: {
+    permission: "settings.site",
+    schema: z.object({
+      /**
+       * When on (default), authors without `post.publish.own` must submit posts for review.
+       * When off, an author may publish (or schedule, with `post.schedule`) their own posts directly.
+       */
+      requireReview: z.boolean().default(true),
+      /** When on, approving a submission publishes it immediately (no separate publish step). */
+      publishOnApprove: z.boolean().default(false),
+    }),
+  },
 } as const satisfies Record<string, { permission: Permission; schema: z.ZodObject }>;
 
 export type SettingsKey = keyof typeof SETTINGS;

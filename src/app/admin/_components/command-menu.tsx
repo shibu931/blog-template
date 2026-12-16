@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, KeyRound, Search, UserRound } from "lucide-react";
+import { ExternalLink, FileText, KeyRound, Search, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -14,16 +14,36 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/components/ui/command";
+import { searchPostsAction } from "@/modules/posts/actions";
+import { STATUS_LABELS, type PostStatus } from "@/modules/posts/shared";
 import type { NavGroup } from "../_lib/nav";
 import { NavIconGlyph } from "./nav-icon";
 
 /**
- * Command palette (⌘K / Ctrl+K): jump to any admin page the user can open, or to their
- * account. Searching content (posts, users by name) is added with those modules.
+ * Command palette (⌘K / Ctrl+K): jump to any admin page the user can open, to their
+ * account, or to a post by title (posts the user can open; the server scopes the search).
  */
 export function CommandMenu({ nav }: { nav: NavGroup[] }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [posts, setPosts] = useState<{ id: string; title: string; status: PostStatus }[]>([]);
   const router = useRouter();
+  const searchesPosts = nav.some((g) => g.items.some((i) => i.href === "/admin/posts"));
+
+  useEffect(() => {
+    const term = query.trim();
+    if (!open || !searchesPosts || term.length < 2) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const result = await searchPostsAction({ q: term });
+      if (!cancelled) setPosts(result.ok ? result.data : []);
+    }, 200);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query, open, searchesPosts]);
+  const postResults = query.trim().length >= 2 ? posts : [];
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -38,6 +58,7 @@ export function CommandMenu({ nav }: { nav: NavGroup[] }) {
 
   const go = (href: string) => {
     setOpen(false);
+    setQuery("");
     router.push(href);
   };
 
@@ -56,9 +77,29 @@ export function CommandMenu({ nav }: { nav: NavGroup[] }) {
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} title="Search the dashboard" description="Go to a page">
         <Command>
-          <CommandInput placeholder="Go to…" />
+          <CommandInput
+            placeholder={searchesPosts ? "Go to a page or post…" : "Go to…"}
+            value={query}
+            onValueChange={setQuery}
+          />
           <CommandList>
             <CommandEmpty>No results.</CommandEmpty>
+            {postResults.length > 0 && (
+              <CommandGroup heading="Posts" forceMount>
+                {postResults.map((post) => (
+                  <CommandItem
+                    key={post.id}
+                    value={`post ${post.id} ${post.title}`}
+                    keywords={[query]}
+                    onSelect={() => go(`/admin/posts/${post.id}`)}
+                  >
+                    <FileText aria-hidden />
+                    <span className="truncate">{post.title}</span>
+                    <span className="ml-auto text-xs text-muted-foreground">{STATUS_LABELS[post.status]}</span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            )}
             {nav.map((group) => (
               <CommandGroup key={group.label} heading={group.label}>
                 {group.items.map((item) => (

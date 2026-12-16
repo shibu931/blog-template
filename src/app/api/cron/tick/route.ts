@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { env } from "@/env";
+import { publishDueScheduledPosts } from "@/modules/posts";
 import { errors, isExpectedError, toHttpResponse } from "@/server/errors";
 import { getRequestId, hasBearerSecret } from "@/server/http";
 import { registerAllJobs } from "@/server/jobs/handlers";
@@ -22,8 +23,10 @@ async function handle(request: Request): Promise<Response> {
     if (!hasBearerSecret(request.headers, env().CRON_SECRET)) throw errors.unauthenticated("Invalid cron secret.");
     registerAllJobs();
     const result = await drainJobs({ budgetMs: 45_000 });
-    log.info(result, "cron tick finished");
-    return Response.json(result, { headers: { "cache-control": "no-store" } });
+    // Safety net for scheduled posts whose job was never enqueued (see posts/service.ts).
+    const scheduledSettled = await publishDueScheduledPosts();
+    log.info({ ...result, scheduledSettled }, "cron tick finished");
+    return Response.json({ ...result, scheduledSettled }, { headers: { "cache-control": "no-store" } });
   } catch (err) {
     if (!isExpectedError(err)) log.error({ err }, "cron tick failed");
     return toHttpResponse(err);

@@ -38,7 +38,7 @@ All variables are validated by [src/env.ts](src/env.ts). The server refuses to s
 npm run db:sync-indexes
 ```
 
-`autoIndex` is disabled in production, so run this after any schema change, against each environment's database.
+`autoIndex` is disabled in production, so run this after any schema change, against each environment's database. Phase 4 adds the `authors`, `categories`, `tags`, `redirects`, `posts` and `postRevisions` collections: run it again when upgrading an existing database. (No new permissions in Phase 4, so `npm run seed` is not needed for the upgrade.)
 
 ## 4. Seed roles and create the first Super Admin
 

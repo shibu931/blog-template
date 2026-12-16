@@ -12,6 +12,7 @@ import { formatIsoDay, previousRange, resolveDayRange } from "@/lib/date-range";
 import { formatNumber } from "@/lib/format";
 import { flattenSearchParams } from "@/lib/search-params";
 import { countAuditEvents } from "@/modules/audit";
+import { countPostsByStatus, readsAllPosts } from "@/modules/posts";
 import { can } from "@/modules/rbac";
 import { getUserStats } from "@/modules/users";
 import { requireAdminPage } from "./_lib/guard";
@@ -27,9 +28,12 @@ export default async function OverviewPage({ searchParams }: PageProps<"/admin">
 
   const canUsers = can(actor, "user.read");
   const canAudit = can(actor, "audit.read");
-  const [stats, auditEvents] = await Promise.all([
+  const seesAllPosts = readsAllPosts(actor);
+  const canPosts = seesAllPosts || can(actor, "post.read.own");
+  const [stats, auditEvents, postCounts] = await Promise.all([
     canUsers ? getUserStats(actor, range, previous) : null,
     canAudit ? countAuditEvents(actor, range) : null,
+    canPosts ? countPostsByStatus(actor) : null,
   ]);
   const hasRangeData = canUsers || canAudit;
 
@@ -44,6 +48,42 @@ export default async function OverviewPage({ searchParams }: PageProps<"/admin">
           )
         }
       />
+
+      {postCounts && (
+        <section aria-labelledby="content-heading" className="flex flex-col gap-3">
+          <h2 id="content-heading" className="text-sm font-medium text-muted-foreground">
+            {seesAllPosts ? "Content" : "Your posts"}
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard
+              label="Published"
+              value={postCounts.published}
+              footer={<PostsLink status="published">View published posts</PostsLink>}
+            />
+            <StatCard
+              label="Pending review"
+              value={postCounts.pending_review}
+              footer={<PostsLink status="pending_review">Open the review queue</PostsLink>}
+            />
+            <StatCard
+              label="Scheduled"
+              value={postCounts.scheduled}
+              footer={<PostsLink status="scheduled">View scheduled posts</PostsLink>}
+            />
+            <StatCard
+              label="Drafts"
+              value={postCounts.draft + postCounts.rejected}
+              footer={
+                postCounts.rejected > 0 ? (
+                  <PostsLink status="rejected">{`${formatNumber(postCounts.rejected)} with changes requested`}</PostsLink>
+                ) : (
+                  <PostsLink status="draft">View drafts</PostsLink>
+                )
+              }
+            />
+          </div>
+        </section>
+      )}
 
       {hasRangeData && (
         <section aria-label="Key figures" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -140,5 +180,13 @@ export default async function OverviewPage({ searchParams }: PageProps<"/admin">
         </Card>
       )}
     </>
+  );
+}
+
+function PostsLink({ status, children }: { status: string; children: string }) {
+  return (
+    <Link href={`/admin/posts?status=${status}`} className="underline-offset-4 hover:underline">
+      {children}
+    </Link>
   );
 }

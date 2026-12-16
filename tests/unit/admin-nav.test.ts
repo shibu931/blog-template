@@ -10,18 +10,21 @@ describe("admin navigation", () => {
     const all = ADMIN_NAV.flatMap((g) => g.items.map((i) => i.href));
     expect(hrefsFor("super_admin")).toEqual(all);
     expect(hrefsFor("admin")).toEqual(all);
-    expect(hrefsFor("moderator")).toEqual(["/admin", "/admin/notifications"]);
-    expect(hrefsFor("author")).toEqual(["/admin", "/admin/notifications"]);
+    expect(hrefsFor("moderator")).toEqual(["/admin", "/admin/notifications", "/admin/posts"]);
+    expect(hrefsFor("author")).toEqual(["/admin", "/admin/notifications", "/admin/posts"]);
     expect(hrefsFor("user")).toEqual([]);
   });
 
   it("drops empty groups", () => {
     const groups = visibleNav(new Set(SYSTEM_ROLES.author.permissions));
-    expect(groups.map((g) => g.label)).toEqual(["General"]);
+    expect(groups.map((g) => g.label)).toEqual(["General", "Content"]);
   });
 
   it("names known segments for breadcrumbs", () => {
     expect(segmentTitle("/admin/users")).toBe("Users");
     expect(segmentTitle("/admin/users/0123")).toBeNull();
+    expect(segmentTitle("/admin/posts")).toBe("Posts");
+    expect(segmentTitle("/admin/posts/new")).toBe("New");
+    expect(segmentTitle("/admin/posts/0123/revisions")).toBe("Revisions");
   });
 });

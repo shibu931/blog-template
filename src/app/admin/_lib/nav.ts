@@ -5,7 +5,7 @@ import type { Permission } from "@/modules/rbac/shared";
  * enforces its own permission regardless (hiding links is cosmetic).
  * Only pages that exist are listed: later phases add content, media, moderation, etc.
  */
-export type NavIcon = "overview" | "users" | "audit" | "settings" | "notifications";
+export type NavIcon = "overview" | "users" | "audit" | "settings" | "notifications" | "posts" | "categories" | "tags";
 
 export interface NavItem {
   title: string;
@@ -42,6 +42,26 @@ export const ADMIN_NAV: NavGroup[] = [
     ],
   },
   {
+    label: "Content",
+    items: [
+      {
+        title: "Posts",
+        href: "/admin/posts",
+        icon: "posts",
+        anyOf: ["post.read.own", "post.read.any", "post.update.any", "post.publish.any"],
+        keywords: ["articles", "drafts", "review", "publish"],
+      },
+      {
+        title: "Categories",
+        href: "/admin/categories",
+        icon: "categories",
+        anyOf: ["category.manage"],
+        keywords: ["sections", "taxonomy"],
+      },
+      { title: "Tags", href: "/admin/tags", icon: "tags", anyOf: ["tag.manage"], keywords: ["labels", "taxonomy"] },
+    ],
+  },
+  {
     label: "People",
     items: [
       { title: "Users", href: "/admin/users", icon: "users", anyOf: ["user.read"], keywords: ["accounts", "roles"] },
@@ -75,8 +95,12 @@ export function visibleNav(permissions: ReadonlySet<Permission>, nav: NavGroup[]
     .filter((group) => group.items.length > 0);
 }
 
-/** Title for a path segment, for breadcrumbs. Unknown segments (ids) get `fallback`. */
+/** Sub-pages that are not in the navigation but have a fixed name. */
+const SUBPAGE_TITLES: Record<string, string> = { new: "New", revisions: "Revisions" };
+
+/** Title for a path segment, for breadcrumbs. Unknown segments (ids) get null. */
 export function segmentTitle(href: string, nav: NavGroup[] = ADMIN_NAV): string | null {
   for (const group of nav) for (const item of group.items) if (item.href === href) return item.title;
-  return null;
+  const last = href.slice(href.lastIndexOf("/") + 1);
+  return SUBPAGE_TITLES[last] ?? null;
 }

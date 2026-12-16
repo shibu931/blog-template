@@ -1,0 +1,149 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { can } from "@/modules/rbac";
+import { searchTags } from "@/modules/tags";
+import { defineAction } from "@/server/actions/define-action";
+import { errors } from "@/server/errors";
+import { searchPostsForActor } from "./queries";
+import {
+  createPostSchema,
+  editorialNoteSchema,
+  restoreRevisionSchema,
+  transitionSchema,
+  updatePostSchema,
+} from "./schemas";
+import {
+  addEditorialNote,
+  applyTransition,
+  createPost,
+  deletePost,
+  restorePost,
+  restoreRevision,
+  updatePost,
+} from "./service";
+
+/**
+ * Post actions. `access` is the coarse gate; the service decides per post (ownership,
+ * status, workflow) with the same rules the editor UI uses to show buttons.
+ */
+
+const idSchema = z.object({ id: z.string().regex(/^[a-f0-9]{24}$/, "Invalid id.") });
+const EDIT_LIMIT = { limit: 120, windowMs: 60_000 };
+
+function revalidatePost(id: string) {
+  revalidatePath("/admin/posts");
+  revalidatePath(`/admin/posts/${id}`);
+}
+
+export const createPostAction = defineAction({
+  name: "posts.create",
+  access: { permissions: ["post.create"] },
+  input: createPostSchema,
+  rateLimit: { limit: 30, windowMs: 60 * 60_000 },
+  handler: async ({ input, auth }) => {
+    const created = await createPost(auth.actor, input);
+    revalidatePath("/admin/posts");
+    return created;
+  },
+});
+
+export const updatePostAction = defineAction({
+  name: "posts.update",
+  access: { authenticated: true },
+  input: updatePostSchema,
+  rateLimit: EDIT_LIMIT,
+  handler: async ({ input, auth }) => {
+    const result = await updatePost(auth.actor, input);
+    revalidatePost(input.id);
+    return result;
+  },
+});
+
+export const transitionPostAction = defineAction({
+  name: "posts.transition",
+  access: { authenticated: true },
+  input: transitionSchema,
+  rateLimit: { limit: 60, windowMs: 60_000 },
+  handler: async ({ input, auth }) => {
+    const result = await applyTransition(auth.actor, input);
+    revalidatePost(input.id);
+    revalidatePath("/content/[slug]", "page");
+    return result;
+  },
+});
+
+export const addEditorialNoteAction = defineAction({
+  name: "posts.addNote",
+  access: { authenticated: true },
+  input: editorialNoteSchema,
+  rateLimit: { limit: 30, windowMs: 60_000 },
+  handler: async ({ input, auth }) => {
+    await addEditorialNote(auth.actor, input);
+    revalidatePath(`/admin/posts/${input.id}`);
+    return null;
+  },
+});
+
+export const deletePostAction = defineAction({
+  name: "posts.delete",
+  access: { authenticated: true },
+  input: idSchema,
+  rateLimit: { limit: 60, windowMs: 60_000 },
+  handler: async ({ input, auth }) => {
+    await deletePost(auth.actor, input.id);
+    revalidatePost(input.id);
+    revalidatePath("/content/[slug]", "page");
+    return null;
+  },
+});
+
+export const restorePostAction = defineAction({
+  name: "posts.restore",
+  access: { permissions: ["post.delete.any"] },
+  input: idSchema,
+  handler: async ({ input, auth }) => {
+    await restorePost(auth.actor, input.id);
+    revalidatePost(input.id);
+    return null;
+  },
+});
+
+export const restoreRevisionAction = defineAction({
+  name: "posts.restoreRevision",
+  access: { permissions: ["post.revision.restore"] },
+  input: restoreRevisionSchema,
+  rateLimit: { limit: 30, windowMs: 60_000 },
+  handler: async ({ input, auth }) => {
+    const result = await restoreRevision(auth.actor, input);
+    revalidatePost(input.id);
+    revalidatePath(`/admin/posts/${input.id}/revisions`);
+    return result;
+  },
+});
+
+const searchSchema = z.object({ q: z.string().trim().max(100) });
+
+/** Tag picker: names of existing tags, for anyone who writes or edits posts. */
+export const searchTagsAction = defineAction({
+  name: "posts.searchTags",
+  access: { authenticated: true },
+  input: searchSchema,
+  rateLimit: { limit: 120, windowMs: 60_000 },
+  handler: async ({ input, auth }) => {
+    if (!can(auth.actor, "post.create") && !can(auth.actor, "post.update.any") && !can(auth.actor, "tag.manage")) {
+      throw errors.forbidden();
+    }
+    return searchTags(input.q);
+  },
+});
+
+/** Command palette: posts the actor can open. */
+export const searchPostsAction = defineAction({
+  name: "posts.search",
+  access: { permissions: ["dashboard.access"] },
+  input: searchSchema,
+  rateLimit: { limit: 120, windowMs: 60_000 },
+  handler: async ({ input, auth }) => searchPostsForActor(auth.actor, input.q),
+});

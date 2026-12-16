@@ -1,4 +1,5 @@
 import "server-only";
+import { registerPostJobs } from "@/modules/posts";
 
 /**
  * Single registration point for all job handlers.
@@ -13,5 +14,5 @@ let registered = false;
 export function registerAllJobs(): void {
   if (registered) return;
   registered = true;
-  // Module job registrations are added here as modules are implemented.
+  registerPostJobs();
 }

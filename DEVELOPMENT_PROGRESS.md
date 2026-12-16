@@ -1,7 +1,7 @@
 # Development Progress
 
 ## Current phase
-**Phase 3 — Admin dashboard shell: complete (2026-12-16).** Next: Phase 4 — Content core (awaiting go-ahead).
+**Phase 4 — Content core: complete (2026-12-16), not yet committed.** Phase 3 committed as `4225df6`. Next: Phase 5 — Rich text editor (awaiting go-ahead).
 
 ## Completed
 
@@ -39,6 +39,29 @@
 | 2026-12-16 | 3 | Notifications module (model, service, mark-read action); role changes and reinstatements notify the user |
 | 2026-12-16 | 3 | Pages: Overview (real user/session/audit figures + sign-ups chart; traffic shows an honest empty state), Users list + detail (role, suspend/reinstate, reset link, sign out everywhere, recent activity), Audit log (filters, date range), Settings (registration), Notifications |
 | 2026-12-16 | 3 | Full jsx-a11y recommended lint rules; card titles can render as headings |
+| 2026-12-16 | 3 | Committed as `4225df6` |
+| 2026-12-16 | 4 | Posts: working copy + `live` public copy, all spec fields of this phase (title, subtitle, slug, excerpt, body, category, tags, visibility, SEO, source, status, scheduling, revisions, editorial notes); optimistic concurrency |
+| 2026-12-16 | 4 | Workflow as a pure rule set shared by service and UI: submit, withdraw, approve, request changes, publish, schedule, unschedule, archive, unarchive, flag, unflag; admin override; settings `requireReview`, `publishOnApprove` (Settings page card) |
+| 2026-12-16 | 4 | Scheduling: exact-time visibility by query, `posts.publishScheduled` job + cron-tick sweep to record it and notify; Vercel Workflow evaluated, not adopted (ARCHITECTURE.md §16.8) |
+| 2026-12-16 | 4 | Revisions: snapshot on content change, list, compare (fields + word diff), restore as a new revision |
+| 2026-12-16 | 4 | Trash (soft delete) and restore-as-draft; archive; moderation flag hides live posts |
+| 2026-12-16 | 4 | Categories (nested ≤ 4 levels, ordering, visibility, SEO, cycle/depth checks, path rewrite on rename/move, delete with post reassignment) and tags (case-insensitive unique, picker search, delete unlinks posts) |
+| 2026-12-16 | 4 | Authors module core (profile created on first post); redirects module (slug changes → 301, no chains/loops) |
+| 2026-12-16 | 4 | Document model for post bodies (`src/editor/document.ts`: schema with safe links, plain-text conversion, derived word count/reading time/TOC/links) and a safe React renderer; plain-text body input until Phase 5 |
+| 2026-12-16 | 4 | Admin UI: Posts (status tabs with counts incl. review queue, filters, trash), New post, Edit post (form, status panel, editorial notes), Revisions, Categories (tree manager), Tags; Overview content counts; command-palette post search; breadcrumbs for sub-pages |
+| 2026-12-16 | 4 | Interim public pages: `/` lists latest public posts, `/content/[slug]` renders the live copy with metadata and slug redirects (themed site in Phase 7) |
+| 2026-12-16 | 4 | Workflow notifications to authors |
+
+## Files created / modified in Phase 4
+
+- Modules (new): `src/modules/posts/{model,schemas,workflow,service,queries,public,jobs,actions,shared,index}.ts` + `components/{post-form,tag-picker,workflow-panel,editorial-notes,restore-revision-button,status-badge}.tsx`; `src/modules/categories/**` (incl. `actions.ts`, `components/category-manager.tsx`); `src/modules/tags/**` (incl. `actions.ts`, `components/tag-dialogs.tsx`); `src/modules/authors/{model,service,index}.ts`; `src/modules/redirects/{model,service,index}.ts`
+- Modules (changed): `users/{service,index}.ts` (`linkAuthorProfile`, `getDisplayNames`), `settings/{definitions,actions}.ts` (workflow group + action)
+- Editor: `src/editor/{document.ts,render.tsx}`; Lib: `src/lib/slug.ts`
+- Server: `src/server/db/all-models.ts`, `src/server/jobs/handlers.ts`; `src/app/api/cron/tick/route.ts` (scheduled sweep)
+- App: `src/app/admin/{posts/**,categories/page.tsx,tags/page.tsx}`, `admin/page.tsx` (content counts), `admin/settings/{page,workflow-settings-form}.tsx`, `admin/_lib/nav.ts`, `admin/_components/{nav-icon,command-menu}.tsx`; `src/app/page.tsx`, `src/app/content/[slug]/page.tsx`, `globals.css` (article typography)
+- UI: shadcn `alert-dialog`; dependency `diff`
+- Tests: `tests/unit/{workflow,document}.test.ts`, `tests/unit/admin-nav.test.ts`; `tests/integration/{posts,taxonomy,content-actions}.test.ts`; `tests/e2e/content.spec.ts`, `tests/e2e/{fixtures,helpers,start-server}.ts` (seeded test author/moderator accounts), `tests/e2e/{admin,csp}.spec.ts` (palette placeholder; nonce check on server HTML)
+- Docs: all
 
 ## Files created / modified in Phase 3
 
@@ -75,6 +98,15 @@
 
 ## Tests completed
 
+| Suite (Phase 4) | Result |
+|---|---|
+| `npm run typecheck`, `npm run lint` | ✔ |
+| `npm test` — 26 files, **278 tests** (adds: every workflow transition per role; document schema/link safety, conversion round-trip, derived fields, slugs; posts service incl. spec 1/3/4/9, concurrency conflicts, revisions compare/restore, slug redirects and reservations, workflow settings, flags, unlisted posts, category subtree filters, counts, reassignment; categories tree/cycles/depth/delete; tags; content actions incl. unauthenticated/forbidden and atomic taxonomy deletes) | ✔ |
+| `npm run test:e2e` — **17 tests** (adds: author creates a draft → it is not public → another author gets 404 → submit → moderator approves from the review queue → author publishes → readers see it on `/content/…` and the home page → author notified; no CSP violations or page errors) | ✔ |
+| `npm run build` | ✔ |
+
+Spec scenarios now covered: **1** (author cannot edit another author's private draft — unit, integration, e2e), **2**, **3** (unapproved content never public — integration, e2e), **4** (scheduled content publishes at its time; job idempotent — integration), **8** (unauthorized requests fail — incl. content actions), **9** (archived/deleted posts leave the site; restore is a non-public draft — integration).
+
 | Suite (Phase 3) | Result |
 |---|---|
 | `npm run typecheck`, `npm run lint` (now incl. jsx-a11y recommended) | ✔ |
@@ -99,18 +131,22 @@ Spec scenarios covered so far: **2** (moderator cannot access Super Admin settin
 | `npm run build` (no env vars present) | ✔ |
 | `npm run test:e2e` — 4 smoke tests (home + headers, cron 401, health degraded without DB, 404) | ✔ |
 
-## Pending tasks — Phase 4 (Content core)
+## Pending tasks — Phase 5 (Rich text editor)
 
-- [ ] posts, postRevisions, categories (tree, cycle prevention, ordering), tags
-- [ ] Workflow state machine + settings; CRUD; revisions list/compare/restore
-- [ ] Scheduling job; slug history → redirects; audit logging
-- [ ] Admin: posts/categories/tags tables (reuse DataTable), content counts on Overview, command-palette content search
-- [ ] Evaluate Vercel Workflow vs the Mongo queue for scheduled publishing (ARCHITECTURE.md §16.5)
-- [ ] Spec tests 1, 3, 4, 9
+- [ ] Extend the document schema + server validation (`src/editor/document.ts`) with the editor's nodes; HTML sanitizer (with a test corpus) for pasted/imported content
+- [ ] TipTap Simple and Advanced modes replacing the plain-text body box; custom blocks, slash menu, drag handle
+- [ ] Autosave (autosave revisions), recovery and conflict handling on top of `version`/`baseVersion`
+- [ ] Preview; checks panel and SEO panel; revision UI integration
+- [ ] Renderer: extend `src/editor/render.tsx` (code highlighting with Shiki)
+- [ ] AI assistant interface (local default)
+- [ ] Exit: editor tests (schema, sanitization corpus, autosave)
 
 ## Known bugs / limitations
 
-- **Intermittent Vitest start-up failure (dev only, open):** occasionally every suite fails before running any test, with "Vitest failed to find the current suite" at `tests/support/setup-env.ts` (or, with that hook removed, "Cannot read properties of undefined (reading 'config')" at the first `describe`), meaning test files see a second instance of the `vitest` module. Seen 3 times, always within a minute or two of creating or bulk-editing files; reruns then pass. Ruled out: Vitest's module cache (it still failed once with `fsModuleCache` off), drive-letter casing of the working directory, editor test extensions, duplicate `vitest` installs. Not reproducible on demand (11 targeted attempts passed). No production impact. Workaround: rerun. If it appears in CI, capture `DEBUG=vite:*` output.
+- **Public post pages answer 200 for missing posts and redirects (interim):** with Cache Components, request-time `notFound()`/`redirect()` stream after the status is sent (not-found pages carry `noindex`; redirects happen in the browser). Phase 7 makes post pages cached/prerendered on demand so these become real 404/308 responses (SECURITY.md).
+- **Authors cannot create tags**, only pick existing ones (creating needs `tag.manage`). Intended; revisit if authors need it.
+- **Body input is plain text** until the rich editor (Phase 5); bold/italic/links are not yet enterable, though the document model and renderer support them.
+- **Intermittent Vitest start-up failure (dev only, open):** occasionally every suite fails before running any test, with "Vitest failed to find the current suite" at `tests/support/setup-env.ts` (or, with that hook removed, "Cannot read properties of undefined (reading 'config')" at the first `describe`), meaning test files see a second instance of the `vitest` module. Seen 3 times in Phase 3 and 3 more in Phase 4 (three consecutive runs once, right after creating test files); reruns then pass. Ruled out: Vitest's module cache (it still failed once with `fsModuleCache` off), drive-letter casing of the working directory, editor test extensions, duplicate `vitest` installs. Not reproducible on demand (11 targeted attempts passed). No production impact. Workaround: rerun. If it appears in CI, capture `DEBUG=vite:*` output.
 - By design (tracked in SECURITY.md): public-page CSP allows inline scripts; no email verification/OTP.
 - Not yet configured by the owner: Atlas connection string in `.env.local` / Vercel, external cron pinger.
 
@@ -121,7 +157,7 @@ Spec scenarios covered so far: **2** (moderator cannot access Super Admin settin
 | A1 | Modular monolith; background work via Mongo job queue drained by cron route + `after()` (no worker process on Vercel Hobby) | Implemented (queue) |
 | A2 | Separate analytics DB connection | Implemented |
 | A3 | Content stored as ProseMirror JSON, rendered via RSC renderer | Planned (Phase 5) |
-| A4 | Working copy vs `live` snapshot on posts; scheduled posts visible by query-time `live.publishedAt ≤ now` | Planned (Phase 4) |
+| A4 | Working copy vs `live` snapshot on posts; scheduled posts visible by query-time `live.publishedAt ≤ now` | Implemented |
 | A5 | Rollups with replace semantics + HLL uniques; dashboards never read raw events | Planned (Phase 9) |
 | A6 | MinHash/LSH + paragraph hashing for duplicates; never auto-reject | Planned (Phase 10) |
 | A7 | Theme = Zod-validated JSON + component registry; no user JS/CSS | Planned (Phase 7) |
@@ -137,4 +173,13 @@ Spec scenarios covered so far: **2** (moderator cannot access Super Admin settin
 | A18 | Every admin page guards itself (`requireAdminPage`); missing permission → 404; the layout check is UX only | Implemented |
 | A19 | Admin tables: URL state + keyset pagination on (field, _id); only non-null sort fields | Implemented |
 | A20 | Admin and account layouts read the session first (`instant = false`): no static shell, which nonces require | Implemented |
-| A13 | Article URLs `/content/[slug]` (D7) | Planned (Phase 7) |
+| A13 | Article URLs `/content/[slug]` (D7) | Implemented (interim page); themed in Phase 7 |
+| A21 | Posts store only `categoryId`; category subtrees and names resolved at query time (no denormalized category paths on posts) | Implemented |
+| A22 | Post workflow = pure `allowedActions()` shared by service and UI; transitions are conditional updates on the expected status | Implemented |
+| A23 | Scheduled publishing: `live` written at schedule time + query-time visibility; job/sweep only records it. Vercel Workflow not adopted | Implemented |
+| A24 | Revisions only on content change (stable hash); workflow events in audit log + editorial notes; restore = new revision | Implemented |
+| A25 | Optimistic concurrency on posts (`version`/`baseVersion` → `CONFLICT`) | Implemented |
+| A26 | Public URL changes at (re)publish; 301s without chains; slugs reserved by trash, live copies and redirects | Implemented |
+| A27 | Soft delete (trash) for posts; restore returns a non-public draft | Implemented |
+| A28 | Cross-module deletes (category/tag) orchestrated in the action, one transaction; each module writes only its own collections | Implemented |
+| A29 | Plain-text body input converted to the final document model until the rich editor (Phase 5) | Implemented (interim) |

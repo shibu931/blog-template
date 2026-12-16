@@ -1,0 +1,410 @@
+import "server-only";
+import { Types } from "mongoose";
+import { diffWords } from "diff";
+import { documentToPlainText } from "@/editor/document";
+import { escapeRegExp } from "@/lib/search-params";
+import { getAuthorsByIds, listAuthorSummaries, type AuthorSummary } from "@/modules/authors";
+import { categorySubtreeIds, getCategoriesByIds } from "@/modules/categories";
+import { can, type Actor } from "@/modules/rbac";
+import { getTagsByIds } from "@/modules/tags";
+import { getDisplayNames } from "@/modules/users";
+import { cursorPaginate, type CursorPage, type SortDirection } from "@/server/db/pagination";
+import { errors } from "@/server/errors";
+import { PostRevisions, Posts } from "./model";
+import { POST_STATUSES, type PostSortField, type PostStatus, type WorkflowAction } from "./schemas";
+import { accessContext, contentPath, getWorkflowSettings, type PostDoc, type RevisionDoc } from "./service";
+import type { PostEditorDTO, PostListItemDTO, RevisionComparisonDTO, RevisionListItemDTO } from "./shared";
+import {
+  allowedActions,
+  canAddEditorialNote,
+  canDeletePost,
+  canEditContent,
+  canReadPost,
+  canRestoreRevision,
+} from "./workflow";
+
+const READ_ALL = ["post.read.any", "post.update.any", "post.publish.any"] as const;
+
+/** Whether the actor sees every post in admin lists, or only their own. */
+export function readsAllPosts(actor: Actor): boolean {
+  return READ_ALL.some((p) => can(actor, p));
+}
+
+function ownScope(actor: Actor): Record<string, unknown> {
+  if (readsAllPosts(actor)) return {};
+  if (!can(actor, "post.read.own")) throw errors.forbidden();
+  // No author profile yet = no posts yet.
+  return {
+    authorId: actor.authorId ? new Types.ObjectId(actor.authorId) : new Types.ObjectId("000000000000000000000000"),
+  };
+}
+
+export interface PostListQuery {
+  status?: PostStatus;
+  categoryId?: string;
+  tagId?: string;
+  authorId?: string;
+  q?: string;
+  /** Trashed posts instead of live ones (needs post.delete.any). */
+  trash?: boolean;
+  /** Only the actor's own posts, even for editors who can see all. */
+  mine?: boolean;
+  sort: PostSortField;
+  dir: SortDirection;
+  after?: string;
+  before?: string;
+  limit?: number;
+}
+
+const LIST_PROJECTION = {
+  title: 1,
+  slug: 1,
+  status: 1,
+  authorId: 1,
+  categoryId: 1,
+  tagIds: 1,
+  visibility: 1,
+  scheduledAt: 1,
+  "live.slug": 1,
+  "live.publishedAt": 1,
+  "derived.wordCount": 1,
+  deletedAt: 1,
+  updatedAt: 1,
+  createdAt: 1,
+} as const;
+
+type ListDoc = Pick<
+  PostDoc,
+  | "_id"
+  | "title"
+  | "slug"
+  | "status"
+  | "authorId"
+  | "categoryId"
+  | "tagIds"
+  | "visibility"
+  | "scheduledAt"
+  | "derived"
+  | "deletedAt"
+  | "updatedAt"
+  | "createdAt"
+> & { live: { slug: string; publishedAt: Date } | null };
+
+async function buildFilter(actor: Actor, query: Omit<PostListQuery, "sort" | "dir" | "after" | "before">) {
+  const filter: Record<string, unknown> = { ...ownScope(actor) };
+  if (query.trash) {
+    if (!can(actor, "post.delete.any")) throw errors.forbidden();
+    filter.deletedAt = { $ne: null };
+  } else {
+    filter.deletedAt = null;
+  }
+  if (query.mine) {
+    filter.authorId = actor.authorId
+      ? new Types.ObjectId(actor.authorId)
+      : new Types.ObjectId("000000000000000000000000");
+  }
+  if (query.status && (POST_STATUSES as readonly string[]).includes(query.status)) filter.status = query.status;
+  if (query.categoryId) {
+    const ids = await categorySubtreeIds(query.categoryId);
+    filter.categoryId = { $in: ids };
+  }
+  if (query.tagId && Types.ObjectId.isValid(query.tagId)) filter.tagIds = new Types.ObjectId(query.tagId);
+  if (query.authorId && Types.ObjectId.isValid(query.authorId) && !query.mine && readsAllPosts(actor)) {
+    filter.authorId = new Types.ObjectId(query.authorId);
+  }
+  if (query.q) filter.title = { $regex: escapeRegExp(query.q.trim()), $options: "i" };
+  return filter;
+}
+
+async function toListItems(docs: ListDoc[], now: Date): Promise<PostListItemDTO[]> {
+  const authors = await getAuthorsByIds(docs.map((d) => d.authorId.toString()));
+  const categories = await getCategoriesByIds(docs.flatMap((d) => (d.categoryId ? [d.categoryId.toString()] : [])));
+  return docs.map((d) => {
+    const category = d.categoryId ? categories.get(d.categoryId.toString()) : undefined;
+    return {
+      id: d._id.toString(),
+      title: d.title,
+      slug: d.slug,
+      status: d.status,
+      visibility: d.visibility,
+      author: authors.get(d.authorId.toString())?.displayName ?? "Unknown author",
+      category: category ? category.breadcrumb.join(" › ") : null,
+      tagCount: d.tagIds.length,
+      wordCount: d.derived?.wordCount ?? 0,
+      publicPath:
+        d.live && d.live.publishedAt <= now && d.status !== "archived" && d.status !== "flagged" && !d.deletedAt
+          ? contentPath(d.live.slug)
+          : null,
+      scheduledAt: d.scheduledAt?.toISOString() ?? null,
+      publishedAt: d.live?.publishedAt.toISOString() ?? null,
+      updatedAt: d.updatedAt.toISOString(),
+      createdAt: d.createdAt.toISOString(),
+      deletedAt: d.deletedAt?.toISOString() ?? null,
+    };
+  });
+}
+
+/** Admin post list: everything for editors, own posts for authors. */
+export async function listPostsForAdmin(
+  actor: Actor,
+  query: PostListQuery,
+  now = new Date(),
+): Promise<CursorPage<PostListItemDTO>> {
+  const filter = await buildFilter(actor, query);
+  const page = await cursorPaginate<ListDoc & Record<string, unknown>>(
+    Posts(),
+    filter,
+    {
+      sortField: query.sort,
+      sortDir: query.dir,
+      limit: query.limit ?? 25,
+      after: query.after,
+      before: query.before,
+    },
+    LIST_PROJECTION,
+  );
+  return { ...page, items: await toListItems(page.items, now) };
+}
+
+/** Status counts for the list tabs (same scope as the list). */
+export async function countPostsByStatus(
+  actor: Actor,
+  options: { mine?: boolean } = {},
+): Promise<Record<PostStatus | "all" | "trash", number>> {
+  const scope = { ...ownScope(actor) };
+  if (options.mine) {
+    scope.authorId = actor.authorId
+      ? new Types.ObjectId(actor.authorId)
+      : new Types.ObjectId("000000000000000000000000");
+  }
+  const rows = await Posts().aggregate<{ _id: PostStatus; n: number }>([
+    { $match: { ...scope, deletedAt: null } },
+    { $group: { _id: "$status", n: { $sum: 1 } } },
+  ]);
+  const out = Object.fromEntries([...POST_STATUSES, "all", "trash"].map((s) => [s, 0])) as Record<
+    PostStatus | "all" | "trash",
+    number
+  >;
+  for (const r of rows) {
+    out[r._id] = r.n;
+    out.all += r.n;
+  }
+  if (can(actor, "post.delete.any")) {
+    out.trash = await Posts().countDocuments({ ...scope, deletedAt: { $ne: null } });
+  }
+  return out;
+}
+
+/** Command palette search (titles; same scope as the list). */
+export async function searchPostsForActor(
+  actor: Actor,
+  q: string,
+  limit = 8,
+): Promise<{ id: string; title: string; status: PostStatus }[]> {
+  if (!readsAllPosts(actor) && !can(actor, "post.read.own")) return [];
+  const term = q.trim();
+  if (!term) return [];
+  const docs = await Posts()
+    .find(
+      { ...ownScope(actor), deletedAt: null, title: { $regex: escapeRegExp(term), $options: "i" } },
+      { title: 1, status: 1 },
+    )
+    .sort({ updatedAt: -1, _id: -1 })
+    .limit(limit)
+    .lean<Pick<PostDoc, "_id" | "title" | "status">[]>();
+  return docs.map((d) => ({ id: d._id.toString(), title: d.title, status: d.status }));
+}
+
+/** Everything the editor page needs, including what this actor may do next. */
+export async function getPostForEditor(actor: Actor, id: string, now = new Date()): Promise<PostEditorDTO> {
+  if (!Types.ObjectId.isValid(id)) throw errors.notFound("Post not found.");
+  const settings = await getWorkflowSettings();
+  const post = await Posts().findById(id).lean<PostDoc>();
+  if (!post) throw errors.notFound("Post not found.");
+  const ctx = accessContext(actor, post, settings);
+  if (!canReadPost(ctx)) throw errors.notFound("Post not found.");
+
+  const [authors, tags, names] = await Promise.all([
+    getAuthorsByIds([post.authorId.toString()]),
+    getTagsByIds(post.tagIds.map(String)),
+    getDisplayNames(post.editorialNotes.map((n) => n.by.toString())),
+  ]);
+  const author = authors.get(post.authorId.toString());
+  // Effective status: a scheduled post whose time has passed is already public.
+  const effectiveStatus: PostStatus =
+    post.status === "scheduled" && post.live && post.live.publishedAt <= now ? "published" : post.status;
+  const actions: WorkflowAction[] = [...allowedActions({ ...ctx, status: effectiveStatus })];
+
+  return {
+    id: post._id.toString(),
+    version: post.version,
+    status: post.status,
+    effectiveStatus,
+    title: post.title,
+    subtitle: post.subtitle,
+    slug: post.slug,
+    excerpt: post.excerpt,
+    body: documentToPlainText(post.content.doc),
+    categoryId: post.categoryId?.toString() ?? null,
+    tags: post.tagIds.flatMap((t) => {
+      const tag = tags.get(t.toString());
+      return tag ? [{ id: tag.id, name: tag.name }] : [];
+    }),
+    visibility: post.visibility,
+    seo: {
+      title: post.seo.title,
+      description: post.seo.description,
+      canonicalUrl: post.seo.canonicalUrl,
+      focusKeyword: post.seo.focusKeyword,
+      noindex: post.seo.noindex,
+    },
+    source: { type: post.source.type, url: post.source.url, attribution: post.source.attribution },
+    derived: {
+      wordCount: post.derived.wordCount,
+      charCount: post.derived.charCount,
+      readingTimeMin: post.derived.readingTimeMin,
+      toc: post.derived.toc.map((t) => ({ id: t.id, level: t.level, text: t.text })),
+      linkCount: post.derived.linkCount,
+      externalLinkCount: post.derived.externalLinkCount,
+    },
+    author: author ? { id: author.id, displayName: author.displayName } : null,
+    isOwner: ctx.isOwner,
+    live: post.live
+      ? {
+          slug: post.live.slug,
+          publishedAt: post.live.publishedAt.toISOString(),
+          updatedAt: post.live.updatedAt.toISOString(),
+          isPublic:
+            post.live.publishedAt <= now && post.status !== "archived" && post.status !== "flagged" && !post.deletedAt,
+          matchesWorkingCopy: !!post.headRevisionId && post.live.revisionId.equals(post.headRevisionId),
+        }
+      : null,
+    scheduledAt: post.scheduledAt?.toISOString() ?? null,
+    revisionCount: post.revisionCount,
+    deletedAt: post.deletedAt?.toISOString() ?? null,
+    notes: post.editorialNotes
+      .slice()
+      .reverse()
+      .map((n) => ({
+        id: n._id.toString(),
+        by: names.get(n.by.toString()) ?? "Former user",
+        kind: n.kind,
+        text: n.text,
+        at: n.at.toISOString(),
+      })),
+    can: {
+      edit: canEditContent(ctx),
+      delete: canDeletePost(ctx),
+      restoreRevision: canRestoreRevision(ctx),
+      addNote: canAddEditorialNote(ctx),
+      restoreFromTrash: !!post.deletedAt && can(actor, "post.delete.any"),
+    },
+    actions,
+    settings,
+    createdAt: post.createdAt.toISOString(),
+    updatedAt: post.updatedAt.toISOString(),
+  };
+}
+
+async function readablePost(actor: Actor, postId: string): Promise<PostDoc> {
+  if (!Types.ObjectId.isValid(postId)) throw errors.notFound("Post not found.");
+  const post = await Posts().findById(postId).lean<PostDoc>();
+  if (!post) throw errors.notFound("Post not found.");
+  const ctx = accessContext(actor, post, await getWorkflowSettings());
+  if (!canReadPost(ctx)) throw errors.notFound("Post not found.");
+  return post;
+}
+
+export async function listRevisions(actor: Actor, postId: string): Promise<RevisionListItemDTO[]> {
+  const post = await readablePost(actor, postId);
+  const revs = await PostRevisions()
+    .find({ postId: post._id }, { content: 0, text: 0 })
+    .sort({ number: -1 })
+    .limit(500)
+    .lean<Omit<RevisionDoc, "content" | "text">[]>();
+  const names = await getDisplayNames(revs.map((r) => r.authorUserId.toString()));
+  return revs.map((r) => ({
+    id: r._id.toString(),
+    number: r.number,
+    reason: r.reason,
+    restoredFrom: r.restoredFrom,
+    title: r.title,
+    wordCount: r.wordCount,
+    by: names.get(r.authorUserId.toString()) ?? "Former user",
+    createdAt: r.createdAt.toISOString(),
+    isHead: !!post.headRevisionId && r._id.equals(post.headRevisionId),
+    isLive: !!post.live && r._id.equals(post.live.revisionId),
+  }));
+}
+
+/**
+ * Word-level diff of two revisions of the same post, plus the metadata fields that changed.
+ * `from` is the older side.
+ */
+export async function compareRevisions(
+  actor: Actor,
+  postId: string,
+  fromId: string,
+  toId: string,
+): Promise<RevisionComparisonDTO> {
+  const post = await readablePost(actor, postId);
+  if (!Types.ObjectId.isValid(fromId) || !Types.ObjectId.isValid(toId)) throw errors.notFound("Revision not found.");
+  const revs = await PostRevisions()
+    .find({ postId: post._id, _id: { $in: [new Types.ObjectId(fromId), new Types.ObjectId(toId)] } })
+    .lean<RevisionDoc[]>();
+  const from = revs.find((r) => r._id.equals(fromId));
+  const to = revs.find((r) => r._id.equals(toId));
+  if (!from || !to) throw errors.notFound("Revision not found.");
+
+  const [categories, tags, names] = await Promise.all([
+    getCategoriesByIds([from.meta.categoryId, to.meta.categoryId].flatMap((c) => (c ? [c.toString()] : []))),
+    getTagsByIds([...from.meta.tagIds, ...to.meta.tagIds].map(String)),
+    getDisplayNames([from.authorUserId.toString(), to.authorUserId.toString()]),
+  ]);
+  const categoryLabel = (id: Types.ObjectId | null) =>
+    id ? (categories.get(id.toString())?.breadcrumb.join(" › ") ?? "Deleted category") : "None";
+  const tagLabel = (ids: Types.ObjectId[]) =>
+    ids
+      .map((t) => tags.get(t.toString())?.name ?? "Deleted tag")
+      .sort()
+      .join(", ") || "None";
+
+  const fields: RevisionComparisonDTO["fields"] = [];
+  const push = (label: string, a: string, b: string) => {
+    if (a !== b) fields.push({ label, from: a, to: b });
+  };
+  push("Title", from.title, to.title);
+  push("Subtitle", from.subtitle, to.subtitle);
+  push("Slug", from.slug, to.slug);
+  push("Excerpt", from.excerpt, to.excerpt);
+  push("Category", categoryLabel(from.meta.categoryId), categoryLabel(to.meta.categoryId));
+  push("Tags", tagLabel(from.meta.tagIds), tagLabel(to.meta.tagIds));
+  push("Visibility", from.meta.visibility, to.meta.visibility);
+  push("SEO title", from.seo.title, to.seo.title);
+  push("SEO description", from.seo.description, to.seo.description);
+  push("Canonical URL", from.seo.canonicalUrl, to.seo.canonicalUrl);
+  push("Focus keyword", from.seo.focusKeyword, to.seo.focusKeyword);
+  push("No-index", String(from.seo.noindex), String(to.seo.noindex));
+
+  const summary = (r: RevisionDoc) => ({
+    id: r._id.toString(),
+    number: r.number,
+    by: names.get(r.authorUserId.toString()) ?? "Former user",
+    createdAt: r.createdAt.toISOString(),
+  });
+  return {
+    from: summary(from),
+    to: summary(to),
+    fields,
+    body: diffWords(from.text, to.text).map((part) => ({
+      value: part.value,
+      kind: part.added ? "added" : part.removed ? "removed" : "same",
+    })),
+  };
+}
+
+/** Author filter options for editors (authors with profiles). */
+export async function listAuthorFilterOptions(actor: Actor): Promise<AuthorSummary[]> {
+  if (!readsAllPosts(actor)) return [];
+  return listAuthorSummaries();
+}

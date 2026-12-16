@@ -43,7 +43,7 @@ test("super admin sees the full shell under the strict CSP", async ({ page }) =>
 
   // Command palette navigation.
   await page.keyboard.press("Control+k");
-  await page.getByPlaceholder("Go to…").fill("audit");
+  await page.getByPlaceholder("Go to a page or post…").fill("audit");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/admin\/audit-log$/);
   await expect(page.getByRole("heading", { name: "Audit log" })).toBeVisible();

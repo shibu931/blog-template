@@ -128,3 +128,34 @@
     @apply font-sans;
   }
 }
+
+/* Article body typography for the minimal public page (Phase 4); themes replace it in Phase 7. */
+@layer components {
+  .article-body {
+    @apply flex flex-col gap-5 text-base leading-7;
+  }
+  .article-body h2 {
+    @apply mt-6 scroll-mt-20 text-2xl font-semibold tracking-tight;
+  }
+  .article-body h3 {
+    @apply mt-4 scroll-mt-20 text-xl font-semibold;
+  }
+  .article-body h4 {
+    @apply mt-2 scroll-mt-20 text-lg font-semibold;
+  }
+  .article-body a {
+    @apply font-medium underline underline-offset-4;
+  }
+  .article-body blockquote {
+    @apply flex flex-col gap-3 border-l-2 pl-4 text-muted-foreground italic;
+  }
+  .article-body ul {
+    @apply ml-6 list-disc;
+  }
+  .article-body ol {
+    @apply ml-6 list-decimal;
+  }
+  .article-body code {
+    @apply rounded bg-muted px-1 py-0.5 font-mono text-sm;
+  }
+}

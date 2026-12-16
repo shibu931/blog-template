@@ -21,8 +21,11 @@ async function main(): Promise<void> {
   await seedRbac();
   // A Super Admin with fixed, test-only credentials (tests/e2e/fixtures.ts).
   const { createUser } = await import("@/modules/users");
-  const { E2E_ADMIN } = await import("./fixtures");
+  const { E2E_ADMIN, E2E_AUTHOR, E2E_AUTHOR_2, E2E_MODERATOR } = await import("./fixtures");
   await createUser({ ...E2E_ADMIN, roleKey: "super_admin" });
+  await createUser({ ...E2E_AUTHOR, roleKey: "author" });
+  await createUser({ ...E2E_AUTHOR_2, roleKey: "author" });
+  await createUser({ ...E2E_MODERATOR, roleKey: "moderator" });
   await closeAllConnections();
 
   const nextBin = path.resolve("node_modules/next/dist/bin/next");

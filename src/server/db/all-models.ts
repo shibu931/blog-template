@@ -1,10 +1,15 @@
 import "server-only";
 import { AuditLogs } from "@/modules/audit";
 import { LoginAttempts, ResetTokens } from "@/modules/auth";
+import { Authors } from "@/modules/authors";
+import { Categories } from "@/modules/categories";
 import { Notifications } from "@/modules/notifications";
+import { PostRevisions, Posts } from "@/modules/posts";
 import { Permissions, Roles } from "@/modules/rbac";
+import { Redirects } from "@/modules/redirects";
 import { Sessions } from "@/modules/sessions";
 import { WebsiteSettings } from "@/modules/settings";
+import { Tags } from "@/modules/tags";
 import { Users } from "@/modules/users";
 import { Jobs } from "@/server/jobs/model";
 import { RateLimits } from "@/server/rate-limit";
@@ -26,4 +31,10 @@ export const ALL_MODELS = [
   AuditLogs,
   WebsiteSettings,
   Notifications,
+  Authors,
+  Categories,
+  Tags,
+  Redirects,
+  Posts,
+  PostRevisions,
 ] as const;

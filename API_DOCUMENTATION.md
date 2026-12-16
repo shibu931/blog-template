@@ -31,8 +31,9 @@ Drains due background jobs for up to ~45 s and returns a summary.
 - Callers: Vercel Cron (daily, `vercel.json`) and an optional external pinger.
 - Response 200:
   ```json
-  { "processed": 3, "done": 2, "retried": 1, "dead": 0, "budgetExhausted": false }
+  { "processed": 3, "done": 2, "retried": 1, "dead": 0, "budgetExhausted": false, "scheduledSettled": 0 }
   ```
+- After draining, it also settles scheduled posts whose time has passed (`scheduledSettled`), a safety net in case a `posts.publishScheduled` job was never enqueued. Readers see scheduled posts on time regardless (visibility is decided per request).
 
 ## Server Actions
 
@@ -72,6 +73,41 @@ All actions are created with `defineAction` and return `{ ok: true, data } | { o
 | Action | Access | Input | Result |
 |---|---|---|---|
 | `updateAuthSettingsAction` | `settings.site` | `{ registrationOpen: boolean }` | the saved value; audited as `settings.updated` |
+| `updateWorkflowSettingsAction` | `settings.site` | `{ requireReview: boolean, publishOnApprove: boolean }` | the saved value; audited as `settings.updated` |
+
+### `@/modules/posts/actions`
+
+Post access is decided per post by the workflow rules in `src/modules/posts/workflow.ts` (the editor UI uses the same functions to show only working buttons). A post the caller may not read answers `NOT_FOUND` (existence is not disclosed); a readable post in the wrong state answers `FORBIDDEN`.
+
+| Action | Access | Input | Result |
+|---|---|---|---|
+| `createPostAction` | `post.create` · 30/h | `{ title, subtitle?, slug?, excerpt?, body?, categoryId?, tagIds? (≤20), visibility?, seo?, source? }` | `{ id, version: 0 }` — a draft; creates the caller's author profile on first use; empty slug → derived from the title, made unique |
+| `updatePostAction` | auth · 120/min | the same fields + `{ id, baseVersion }` | `{ version, status, slug, revisionCreated }`. `CONFLICT` when `baseVersion` is stale. Editing approved/published content returns it to `draft` unless the caller holds `post.publish.any`; the public copy is never changed by a save |
+| `transitionPostAction` | auth · 60/min | `{ id, action }` with `action` one of `submit` (note?), `withdraw`, `approve` (note?), `reject` (note, required), `publish`, `schedule` (`scheduledAt`, ≥ 1 min ahead, ≤ 366 days), `unschedule`, `archive`, `unarchive`, `flag` (note, required), `unflag` (note?) | `{ status }`. Allowed actions per role and state: see ARCHITECTURE.md §16.8. Notifies the author on approve, reject, publish, schedule, flag, unflag |
+| `addEditorialNoteAction` | auth · 30/min | `{ id, text (≤1000) }` | `null` — author, reviewers and editors of a readable post |
+| `deletePostAction` | auth | `{ id }` | `null` — to the trash. `post.delete.any`, or the owner with `post.delete.own` for a never-published draft |
+| `restorePostAction` | `post.delete.any` | `{ id }` | `null` — back as a non-public draft |
+| `restoreRevisionAction` | `post.revision.restore` · 30/min | `{ id, revisionId, baseVersion }` | as `updatePostAction`; writes a new revision (`restoredFrom`) |
+| `searchTagsAction` | auth + (`post.create` or `post.update.any` or `tag.manage`) | `{ q (≤100) }` | `[{ id, name }]` — tag picker, name prefix |
+| `searchPostsAction` | `dashboard.access` | `{ q (≤100) }` | `[{ id, title, status }]` (≤ 8) — command palette; same scope as the post list |
+
+### `@/modules/categories/actions`
+
+| Action | Access | Input | Result |
+|---|---|---|---|
+| `createCategoryAction` | `category.manage` | `{ name, slug?, description?, visibility?, seoTitle?, seoDescription?, parentId? }` | `{ id }` — at most 4 levels; slug unique among siblings |
+| `updateCategoryAction` | `category.manage` | the same fields + `{ id }` (no `parentId`) | `{ id, path }` — descendants' paths follow |
+| `moveCategoryAction` | `category.manage` | `{ id, parentId: ObjectId \| null }` | `{ id, path }` — `UNPROCESSABLE` for a cycle or excess depth |
+| `reorderCategoryAction` | `category.manage` | `{ id, direction: "up" \| "down" }` | `null` |
+| `deleteCategoryAction` | `category.manage` | `{ id, reassignTo: ObjectId \| null }` | `{ moved }` — moves its posts (trashed included) then deletes, in one transaction; refused while it has subcategories |
+
+### `@/modules/tags/actions`
+
+| Action | Access | Input | Result |
+|---|---|---|---|
+| `createTagAction` | `tag.manage` | `{ name, slug?, description? }` | `{ id, name }` — names unique regardless of case |
+| `updateTagAction` | `tag.manage` | the same + `{ id }` | `{ id, name }` |
+| `deleteTagAction` | `tag.manage` | `{ id }` | `{ affected }` — removed from every post in the same transaction |
 
 ## Pages (auth)
 
@@ -93,6 +129,22 @@ All under `/admin`: rendered per request, strict nonce CSP, `noindex`. Without a
 | `/admin/audit-log` | `audit.read` | Filters: `action`, `actor`, `targetType` + `targetId`, date range. Newest first. |
 | `/admin/settings` | `settings.site` | Registration on/off. |
 | `/admin/notifications` | `dashboard.access` | Own notifications; `?filter=unread`. |
+| `/admin/posts` | `post.read.own` (own posts) or `post.read.any` / `post.update.any` / `post.publish.any` (all) | Status tabs with counts (`status`; `pending_review` is the review queue), `view=mine`, `view=trash` (`post.delete.any`), `category` (includes subcategories), `author`, `q` (title contains); sort `updatedAt` / `createdAt` / `title`. |
+| `/admin/posts/new` | `post.create` | New draft. |
+| `/admin/posts/[id]` | readable post (else 404) | Editor (read-only with the reason when it can't be edited), status panel with the allowed workflow actions, editorial notes, trash/restore. |
+| `/admin/posts/[id]/revisions` | readable post | History, side-by-side field changes and word-level body diff (`?from=&to=` revision ids), restore with `post.revision.restore`. |
+| `/admin/categories` | `category.manage` | Tree: create, edit, add subcategory, move, reorder, delete with post reassignment. |
+| `/admin/tags` | `tag.manage` | Search, sort by posts or creation date, create, edit, delete. |
+| `/admin/settings` (workflow card) | `settings.site` | Require review; publish on approval. |
+
+The Overview shows post counts (published, pending review, scheduled, drafts) to anyone who can read posts, scoped like the post list.
+
+## Pages (public)
+
+| Path | Notes |
+|---|---|
+| `/` | Latest public posts (temporary home until themes, Phase 7). |
+| `/content/[slug]` | The published (`live`) copy only. A former slug redirects (permanent) to the current URL. `members` posts show their excerpt and a sign-in prompt to guests. `noindex` for unlisted/members posts or when the post asks for it; canonical URL from SEO settings. Rendered per request for now: a missing post is a streamed not-found page (HTTP 200 + `noindex`) and redirects are streamed — see DEVELOPMENT_PROGRESS.md "Known limitations". |
 
 ## Background jobs (internal)
 
@@ -100,6 +152,6 @@ Not HTTP, but part of the platform's contract. Defined in [src/server/jobs](src/
 
 | Job | Payload | Phase |
 |---|---|---|
-| *(none registered yet)* | | |
+| `posts.publishScheduled` | `{ postId }` | 4 — enqueued (after commit) when a post is scheduled, `runAt` = the scheduled time, `dedupeKey` = `posts.publishScheduled:<postId>:<time>`. Marks the post `published` and notifies the author. Idempotent; the post is already public from its scheduled time whether or not this has run. |
 
 Jobs are at-least-once: handlers must be idempotent. Failed jobs retry with exponential backoff (30 s → 1 h cap) up to `maxAttempts` (default 5), then become `dead`. Finished jobs are kept 7 days.

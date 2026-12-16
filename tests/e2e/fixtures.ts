@@ -8,3 +8,23 @@ export const E2E_ADMIN = {
   email: "e2e-admin@example.com",
   password: PASSWORD,
 };
+
+/** Content workflow accounts (same throwaway database, test-only). */
+export const E2E_AUTHOR = {
+  name: "Erin Author",
+  username: "e2eauthor",
+  email: "e2e-author@example.com",
+  password: PASSWORD,
+};
+export const E2E_AUTHOR_2 = {
+  name: "Otto Author",
+  username: "e2eauthor2",
+  email: "e2e-author2@example.com",
+  password: PASSWORD,
+};
+export const E2E_MODERATOR = {
+  name: "Mia Moderator",
+  username: "e2emod",
+  email: "e2e-mod@example.com",
+  password: PASSWORD,
+};

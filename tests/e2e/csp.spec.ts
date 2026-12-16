@@ -15,17 +15,16 @@ test("signed-in areas get a per-request nonce CSP and still work", async ({ page
   // Fresh nonce per request.
   expect(second.headers()["content-security-policy"]).not.toBe(csp);
 
-  // Every script element carries this response's nonce.
-  await page.reload();
+  // Every script in the server-rendered HTML carries this response's nonce. (Chunks that
+  // Next's loader inserts later have none and need none: 'strict-dynamic' trusts them, and
+  // any blocked script would show up in `violations`.)
+  const html = await first.text();
   const nonce = /'nonce-([^']+)'/.exec(csp)?.[1];
   expect(nonce).toBeTruthy();
-  const scripts = await page
-    .locator("script")
-    .evaluateAll((els) =>
-      els.map((el) => ({ nonce: (el as HTMLScriptElement).nonce, src: (el as HTMLScriptElement).src })),
-    );
-  expect(scripts.length).toBeGreaterThan(0);
-  for (const s of scripts) expect(s.nonce, `script ${s.src || "(inline)"} has a nonce`).not.toBe("");
+  const tags = html.match(/<script\b[^>]*>/g) ?? [];
+  expect(tags.length).toBeGreaterThan(0);
+  for (const tag of tags) expect(tag, "server-rendered script has the response nonce").toContain(`nonce="${nonce}"`);
+  await page.reload();
 
   // Hydrated and interactive: the profile form saves through a Server Action.
   await page.getByLabel("Name", { exact: true }).fill("Nonce Tester");
