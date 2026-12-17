@@ -71,9 +71,10 @@ export default async function PostPreviewPage({ params }: PageProps<"/admin/post
       </div>
 
       <div
-        className={`rounded-md border bg-background px-4 py-12 text-foreground sm:px-6 ${fontClass(theme.tokens.bodyFont)}`}
+        className={`site-frame rounded-md border bg-background px-4 py-12 text-foreground sm:px-6 ${fontClass(theme.tokens.bodyFont)} ${theme.tokens.mode === "dark" ? "dark" : ""}`}
         style={themeCssVars(theme) as React.CSSProperties}
         data-theme-preset={theme.preset}
+        data-site-mode={theme.tokens.mode}
       >
         <div className={`mx-auto grid max-w-5xl gap-10 ${showToc ? "lg:grid-cols-[minmax(0,1fr)_14rem]" : ""}`}>
           <article

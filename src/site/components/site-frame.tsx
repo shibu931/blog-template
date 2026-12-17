@@ -37,16 +37,17 @@ export async function SiteFrame({ children }: { children: ReactNode }) {
     </nav>
   );
   const name = (
-    <Link href="/" className="text-lg font-semibold tracking-tight">
+    <Link href="/" className="site-name text-lg font-semibold tracking-tight">
       {site.name}
     </Link>
   );
 
   return (
     <div
-      className={`flex min-h-screen flex-col bg-background text-foreground ${fontClass(theme.tokens.bodyFont)}`}
+      className={`site-frame flex min-h-screen flex-col bg-background text-foreground ${fontClass(theme.tokens.bodyFont)} ${theme.tokens.mode === "dark" ? "dark" : ""}`}
       style={themeCssVars(theme) as React.CSSProperties}
       data-theme-preset={theme.preset}
+      data-site-mode={theme.tokens.mode}
     >
       {preview && (
         <div role="status" className="bg-primary px-4 py-2 text-center text-sm text-primary-foreground">
@@ -58,7 +59,7 @@ export async function SiteFrame({ children }: { children: ReactNode }) {
           </a>
         </div>
       )}
-      <header className={`border-b bg-background ${header.sticky ? "sticky top-0 z-30" : ""}`}>
+      <header className={`site-header border-b bg-background ${header.sticky ? "sticky top-0 z-30" : ""}`}>
         <div
           className={`mx-auto flex w-full max-w-5xl gap-4 px-4 py-3 sm:px-6 ${
             header.variant === "centered" ? "flex-col items-center" : "flex-wrap items-center justify-between"

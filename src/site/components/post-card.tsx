@@ -2,9 +2,10 @@ import Link from "next/link";
 import { formatDate } from "@/lib/format";
 import { mediaSrcSet, mediaUrl } from "@/lib/media-url";
 import type { PublicPostSummaryDTO } from "@/modules/posts/shared";
-import type { ThemeConfig } from "@/modules/themes/shared";
+import { fontClass, type ThemeConfig } from "@/modules/themes/shared";
 
 type Variant = ThemeConfig["listing"]["cardVariant"];
+type HeadingFont = ThemeConfig["tokens"]["headingFont"];
 
 function Meta({ post }: { post: PublicPostSummaryDTO }) {
   return (
@@ -35,7 +36,7 @@ function Cover({ post, className }: { post: PublicPostSummaryDTO; className?: st
   const image = post.featuredImage;
   if (!image) return null;
   return (
-    <Link href={post.path} tabIndex={-1} aria-hidden className={className}>
+    <Link href={post.path} tabIndex={-1} aria-hidden className={`post-cover ${className ?? ""}`}>
       {/* eslint-disable-next-line @next/next/no-img-element -- library variants are already resized */}
       <img
         src={mediaUrl(image.id, 480)}
@@ -46,14 +47,24 @@ function Cover({ post, className }: { post: PublicPostSummaryDTO; className?: st
         height={image.height}
         loading="lazy"
         decoding="async"
-        className="aspect-[16/9] w-full rounded-[var(--radius)] object-cover"
+        className="aspect-[16/9] w-full object-cover"
       />
     </Link>
   );
 }
 
 /** One post in a list. The variant comes from the theme. */
-export function PostCard({ post, variant }: { post: PublicPostSummaryDTO; variant: Variant }) {
+export function PostCard({
+  post,
+  variant,
+  headingFont = "sans",
+}: {
+  post: PublicPostSummaryDTO;
+  variant: Variant;
+  /** The theme's heading font, so card titles match the section headings. */
+  headingFont?: HeadingFont;
+}) {
+  const font = fontClass(headingFont);
   const title = (
     <Link href={post.path} className="hover:underline">
       {post.title}
@@ -63,7 +74,7 @@ export function PostCard({ post, variant }: { post: PublicPostSummaryDTO; varian
     case "text":
       return (
         <article className="flex flex-col gap-1">
-          <h3 className="text-lg font-semibold tracking-tight">{title}</h3>
+          <h3 className={`text-lg font-semibold tracking-tight ${font}`}>{title}</h3>
           <Meta post={post} />
         </article>
       );
@@ -78,19 +89,19 @@ export function PostCard({ post, variant }: { post: PublicPostSummaryDTO; varian
       );
     case "horizontal":
       return (
-        <article className="grid gap-2 sm:grid-cols-[10rem_1fr] sm:gap-6">
+        <article className="post-card grid gap-2 sm:grid-cols-[10rem_1fr] sm:gap-6">
           {post.featuredImage ? <Cover post={post} /> : <Meta post={post} />}
           <div className="flex flex-col gap-1.5">
-            <h3 className="text-xl font-semibold tracking-tight">{title}</h3>
+            <h3 className={`text-xl font-semibold tracking-tight ${font}`}>{title}</h3>
             {post.excerpt && <p className="text-muted-foreground">{post.excerpt}</p>}
           </div>
         </article>
       );
     default:
       return (
-        <article className="flex flex-col gap-3 rounded-[var(--radius)] border p-5">
+        <article className="post-card flex flex-col gap-3 rounded-[var(--radius)] border p-5">
           <Cover post={post} />
-          <h3 className="text-xl font-semibold tracking-tight">{title}</h3>
+          <h3 className={`text-xl font-semibold tracking-tight ${font}`}>{title}</h3>
           {post.excerpt && <p className="text-muted-foreground">{post.excerpt}</p>}
           <Meta post={post} />
         </article>
@@ -98,12 +109,20 @@ export function PostCard({ post, variant }: { post: PublicPostSummaryDTO; varian
   }
 }
 
-export function PostList({ posts, variant }: { posts: PublicPostSummaryDTO[]; variant: Variant }) {
+export function PostList({
+  posts,
+  variant,
+  headingFont,
+}: {
+  posts: PublicPostSummaryDTO[];
+  variant: Variant;
+  headingFont?: HeadingFont;
+}) {
   return (
     <ul className={variant === "classic" ? "grid gap-4 sm:grid-cols-2" : "flex flex-col gap-6"}>
       {posts.map((post) => (
         <li key={post.id}>
-          <PostCard post={post} variant={variant} />
+          <PostCard post={post} variant={variant} headingFont={headingFont} />
         </li>
       ))}
     </ul>

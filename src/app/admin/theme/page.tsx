@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/shared/page-header";
 import { flattenTree, getCategoryTree } from "@/modules/categories";
@@ -18,7 +19,14 @@ export default async function ThemePage() {
         title="Theme"
         description="How the public site looks. Edits are saved as a draft; preview it, then publish."
       />
-      <ThemeEditor state={state} categories={categories} canPublish={can(actor, "theme.publish")} />
+      {/* Remount when the stored draft changes (preset applied, rollback, save), so the form never
+          keeps stale values that a later save would write back over the new draft. */}
+      <ThemeEditor
+        key={createHash("sha1").update(JSON.stringify(state.draft)).digest("hex")}
+        state={state}
+        categories={categories}
+        canPublish={can(actor, "theme.publish")}
+      />
     </>
   );
 }

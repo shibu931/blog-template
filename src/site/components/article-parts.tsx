@@ -133,7 +133,10 @@ export function ArticleTags({ tags }: { tags: { name: string; slug: string }[] }
 export function ArticleWarnings({ warnings }: { warnings: ContentWarning[] }) {
   if (warnings.length === 0) return null;
   return (
-    <aside aria-label="Content warnings" className="rounded-[var(--radius)] border border-dashed p-4 text-sm">
+    <aside
+      aria-label="Content warnings"
+      className="article-warnings rounded-[var(--radius)] border border-dashed p-4 text-sm"
+    >
       <p className="font-medium">Content warnings</p>
       <p className="text-muted-foreground">{warnings.map((w) => CONTENT_WARNING_LABELS[w]).join(" · ")}</p>
     </aside>

@@ -16,6 +16,7 @@ import { Switch } from "@/components/ui/switch";
 import { formatDateTime } from "@/lib/format";
 import { applyThemePresetAction, publishThemeAction, rollbackThemeAction, saveThemeDraftAction } from "../actions";
 import {
+  COLOR_MODES,
   CARD_VARIANTS,
   CONTENT_WIDTHS,
   FONT_FAMILIES,
@@ -222,6 +223,12 @@ export function ThemeEditor({
                     )}
                   </Field>
                 )}
+              />
+              <SelectField
+                control={form.control}
+                name="tokens.mode"
+                label="Color mode"
+                options={opts(COLOR_MODES, { light: "Light", dark: "Dark (moody palette, glow and motion)" })}
               />
               <SelectField control={form.control} name="tokens.radius" label="Corner radius" options={opts(RADII)} />
               <SelectField

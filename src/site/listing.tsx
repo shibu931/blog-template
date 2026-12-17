@@ -80,7 +80,7 @@ export async function ListingView({
       {data.posts.length === 0 ? (
         <p className="text-muted-foreground">Nothing has been published here yet.</p>
       ) : (
-        <PostList posts={data.posts} variant={theme.listing.cardVariant} />
+        <PostList posts={data.posts} variant={theme.listing.cardVariant} headingFont={theme.tokens.headingFont} />
       )}
       {(before || data.nextBefore) && (
         <nav aria-label="Pagination" className="flex items-center justify-between text-sm">

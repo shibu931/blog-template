@@ -200,7 +200,11 @@ async function Article({ params }: Pick<PageProps<"/content/[slug]">, "params">)
               <h2 id="related" className="text-xl font-semibold tracking-tight">
                 Keep reading
               </h2>
-              <PostList posts={data.related} variant={theme.listing.cardVariant} />
+              <PostList
+                posts={data.related}
+                variant={theme.listing.cardVariant}
+                headingFont={theme.tokens.headingFont}
+              />
             </section>
           )}
         </article>

@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { env } from "@/env";
 import { formatDate } from "@/lib/format";
+import { mediaSrcSet, mediaUrl } from "@/lib/media-url";
 import { organizationJsonLd, websiteJsonLd } from "@/lib/jsonld";
 import { listingMetadata } from "@/lib/seo";
 import { getSettings } from "@/modules/settings";
@@ -84,19 +85,39 @@ async function renderSection(section: HomeSection, theme: ThemeConfig, minute: n
     case "hero": {
       const [post] = await loadLatestPosts(1, null, minute);
       if (!post) return null;
+      const cover = post.featuredImage;
       return (
-        <section key={section.id} aria-label="Featured" className="flex flex-col gap-3">
-          <p className="text-sm font-medium text-primary">Newest</p>
-          <h2 className={`text-4xl font-semibold tracking-tight text-balance ${fontClass(theme.tokens.headingFont)}`}>
-            <Link href={post.path} className="hover:underline">
-              {post.title}
+        <section key={section.id} aria-label="Featured" className="site-reveal flex flex-col">
+          {cover && (
+            <Link href={post.path} tabIndex={-1} aria-hidden className="site-hero-media">
+              {/* eslint-disable-next-line @next/next/no-img-element -- library variants are already resized */}
+              <img
+                src={mediaUrl(cover.id, 1920)}
+                srcSet={mediaSrcSet(cover.id)}
+                sizes="(min-width: 1024px) 1000px, 100vw"
+                alt=""
+                width={cover.width}
+                height={cover.height}
+                fetchPriority="high"
+              />
             </Link>
-          </h2>
-          {post.excerpt && <p className="max-w-prose text-lg text-muted-foreground">{post.excerpt}</p>}
-          <p className="text-sm text-muted-foreground">
-            {post.author ? `${post.author.name} · ` : ""}
-            <time dateTime={post.publishedAt}>{formatDate(post.publishedAt)}</time>
-          </p>
+          )}
+          <div className="site-hero-text flex flex-col gap-3">
+            <p className="site-hero-eyebrow text-sm font-medium text-primary">Newest</p>
+            <h2
+              className={`site-hero-title text-4xl font-semibold tracking-tight text-balance sm:text-5xl ${fontClass(theme.tokens.headingFont)}`}
+            >
+              <Link href={post.path} className="hover:underline">
+                {post.title}
+              </Link>
+            </h2>
+            {post.excerpt && <p className="max-w-prose text-lg text-muted-foreground">{post.excerpt}</p>}
+            <p className="text-sm text-muted-foreground">
+              {post.author ? `${post.author.name} · ` : ""}
+              <time dateTime={post.publishedAt}>{formatDate(post.publishedAt)}</time>
+              {post.readingTimeMin > 0 ? ` · ${post.readingTimeMin} min read` : ""}
+            </p>
+          </div>
         </section>
       );
     }
@@ -109,9 +130,9 @@ async function renderSection(section: HomeSection, theme: ThemeConfig, minute: n
       );
       if (posts.length === 0) return null;
       return (
-        <section key={section.id} className="flex flex-col gap-4">
+        <section key={section.id} className="site-reveal flex flex-col gap-4">
           <Heading section={section} theme={theme} />
-          <PostList posts={posts} variant={theme.listing.cardVariant} />
+          <PostList posts={posts} variant={theme.listing.cardVariant} headingFont={theme.tokens.headingFont} />
           <Link href="/content" className="text-sm underline underline-offset-4">
             All posts
           </Link>
@@ -122,12 +143,15 @@ async function renderSection(section: HomeSection, theme: ThemeConfig, minute: n
       const categories = await loadCategoryLinks(section.limit, minute);
       if (categories.length === 0) return null;
       return (
-        <section key={section.id} className="flex flex-col gap-4">
+        <section key={section.id} className="site-reveal flex flex-col gap-4">
           <Heading section={section} theme={theme} />
           <ul className="flex flex-wrap gap-2">
             {categories.map((c) => (
               <li key={c.path}>
-                <Link href={`/category/${c.path}`} className="rounded-full border px-4 py-1.5 text-sm hover:bg-muted">
+                <Link
+                  href={`/category/${c.path}`}
+                  className="site-chip inline-block rounded-full border px-4 py-1.5 text-sm hover:bg-muted"
+                >
                   {c.name} <span className="text-muted-foreground">({c.count})</span>
                 </Link>
               </li>
@@ -140,11 +164,11 @@ async function renderSection(section: HomeSection, theme: ThemeConfig, minute: n
       const authors = await loadFeaturedAuthors(section.limit, minute);
       if (authors.length === 0) return null;
       return (
-        <section key={section.id} className="flex flex-col gap-4">
+        <section key={section.id} className="site-reveal flex flex-col gap-4">
           <Heading section={section} theme={theme} />
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {authors.map((a) => (
-              <li key={a.id} className="flex flex-col gap-1 rounded-[var(--radius)] border p-4">
+              <li key={a.id} className="site-tile flex flex-col gap-1 rounded-[var(--radius)] border p-4">
                 <Link href={`/author/${a.slug}`} className="font-medium hover:underline">
                   {a.displayName}
                   {a.verified && <span className="ml-2 text-xs text-primary">Verified</span>}

@@ -13,6 +13,7 @@ export const THEME_PRESETS = [
   "personal",
   "news-portal",
   "docs",
+  "midnight",
 ] as const;
 export type ThemePreset = (typeof THEME_PRESETS)[number];
 
@@ -23,11 +24,13 @@ export const PRESET_LABELS: Record<ThemePreset, string> = {
   personal: "Personal",
   "news-portal": "News portal",
   docs: "Docs",
+  midnight: "Midnight (dark)",
 };
 
 export const FONT_FAMILIES = ["sans", "serif"] as const;
 export const RADII = ["none", "sm", "md", "lg", "xl"] as const;
 export const CONTENT_WIDTHS = ["narrow", "normal", "wide"] as const;
+export const COLOR_MODES = ["light", "dark"] as const;
 export const HEADER_VARIANTS = ["classic", "centered", "minimal"] as const;
 export const CARD_VARIANTS = ["classic", "horizontal", "compact", "text"] as const;
 export const SECTION_TYPES = ["hero", "latest", "category-feed", "popular-categories", "featured-authors"] as const;
@@ -84,6 +87,8 @@ export const themeConfigSchema = z.object({
     contentWidth: z.enum(CONTENT_WIDTHS),
     headingFont: z.enum(FONT_FAMILIES),
     bodyFont: z.enum(FONT_FAMILIES),
+    /** Dark switches the public site to the moody palette and its effects; older themes read as light. */
+    mode: z.enum(COLOR_MODES).default("light"),
   }),
   header: z.object({
     variant: z.enum(HEADER_VARIANTS),

@@ -282,3 +282,162 @@
     @apply bg-primary/10;
   }
 }
+
+/*
+ * Public site in dark mode (the "Midnight" preset, or any theme with mode "dark").
+ * Scoped to the site wrapper, so the admin keeps its own look. The accent (--primary) comes
+ * from the theme as an inline custom property and drives every glow below.
+ */
+.dark[data-site-mode="dark"] {
+  color-scheme: dark;
+  --background: oklch(0.155 0.018 315);
+  --foreground: oklch(0.95 0.012 60);
+  --card: oklch(0.195 0.022 315);
+  --card-foreground: oklch(0.95 0.012 60);
+  --popover: oklch(0.2 0.022 315);
+  --popover-foreground: oklch(0.95 0.012 60);
+  --secondary: oklch(0.25 0.025 315);
+  --secondary-foreground: oklch(0.95 0.012 60);
+  --muted: oklch(0.235 0.022 315);
+  --muted-foreground: oklch(0.76 0.02 320);
+  --accent: oklch(0.26 0.03 315);
+  --accent-foreground: oklch(0.95 0.012 60);
+  --border: oklch(0.95 0.02 320 / 0.1);
+  --input: oklch(0.95 0.02 320 / 0.14);
+  --site-glow: color-mix(in oklab, var(--primary) 45%, transparent);
+}
+
+@layer components {
+  [data-site-mode="dark"].site-frame {
+    background-image:
+      radial-gradient(60rem 28rem at 50% -8%, color-mix(in oklab, var(--primary) 20%, transparent), transparent 70%),
+      radial-gradient(40rem 24rem at 100% 0%, oklch(0.55 0.16 300 / 0.12), transparent 70%),
+      radial-gradient(36rem 22rem at 0% 40%, oklch(0.5 0.12 20 / 0.08), transparent 70%);
+    background-attachment: fixed;
+  }
+  [data-site-mode="dark"] ::selection {
+    background: color-mix(in oklab, var(--primary) 40%, transparent);
+  }
+  [data-site-mode="dark"] .site-header {
+    background: color-mix(in oklab, var(--background) 72%, transparent);
+    backdrop-filter: blur(14px) saturate(140%);
+  }
+  [data-site-mode="dark"] .site-name {
+    background: linear-gradient(100deg, var(--foreground) 30%, var(--primary));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Cards lift and glow. */
+  .post-card {
+    @apply transition-[transform,box-shadow,border-color] duration-300 ease-out;
+  }
+  .post-card .post-cover {
+    @apply block overflow-hidden rounded-[var(--radius)];
+  }
+  .post-card .post-cover img {
+    @apply transition-transform duration-500 ease-out;
+  }
+  [data-site-mode="dark"] .post-card {
+    background: linear-gradient(160deg, color-mix(in oklab, var(--card) 92%, var(--primary)), var(--card));
+  }
+  [data-site-mode="dark"] .post-card:hover,
+  [data-site-mode="dark"] .post-card:focus-within {
+    transform: translateY(-4px);
+    border-color: color-mix(in oklab, var(--primary) 45%, transparent);
+    box-shadow: 0 18px 50px -20px var(--site-glow);
+  }
+  .post-card:hover .post-cover img {
+    transform: scale(1.04);
+  }
+
+  /* Category chips and author tiles. */
+  [data-site-mode="dark"] .site-chip,
+  [data-site-mode="dark"] .site-tile {
+    @apply transition-[border-color,box-shadow,background-color] duration-300;
+    background: color-mix(in oklab, var(--card) 80%, transparent);
+  }
+  [data-site-mode="dark"] .site-chip:hover,
+  [data-site-mode="dark"] .site-tile:hover {
+    border-color: color-mix(in oklab, var(--primary) 55%, transparent);
+    box-shadow: 0 0 24px -6px var(--site-glow);
+  }
+
+  /* Hero: the newest story, cinematic when it has a cover image. */
+  .site-hero-media {
+    @apply relative isolate overflow-hidden rounded-[var(--radius)];
+  }
+  .site-hero-media img {
+    @apply aspect-[21/9] w-full object-cover;
+  }
+  .site-hero-media::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      to top,
+      var(--background) 2%,
+      color-mix(in oklab, var(--background) 55%, transparent) 45%,
+      transparent
+    );
+  }
+  .site-hero-media + .site-hero-text {
+    @apply relative z-10 -mt-24 px-2 sm:-mt-32 sm:px-6;
+  }
+  [data-site-mode="dark"] .site-hero-title {
+    text-shadow: 0 2px 30px var(--site-glow);
+  }
+  [data-site-mode="dark"] .site-hero-eyebrow {
+    @apply inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1;
+    border-color: color-mix(in oklab, var(--primary) 50%, transparent);
+    background: color-mix(in oklab, var(--primary) 12%, transparent);
+  }
+
+  /* Stories: a drop cap, warm links, and a glowing advisory box. */
+  [data-site-mode="dark"] .article-body > p:first-child::first-letter {
+    float: left;
+    margin: 0.06em 0.06em 0 0;
+    font-family: var(--font-source-serif), Georgia, serif;
+    font-size: 3.6em;
+    line-height: 0.85;
+    font-weight: 600;
+    color: var(--primary);
+    text-shadow: 0 0 28px var(--site-glow);
+  }
+  [data-site-mode="dark"] .article-body a {
+    text-decoration-color: color-mix(in oklab, var(--primary) 60%, transparent);
+  }
+  [data-site-mode="dark"] .article-warnings {
+    border-style: solid;
+    border-color: color-mix(in oklab, var(--primary) 40%, transparent);
+    background: color-mix(in oklab, var(--primary) 7%, transparent);
+  }
+
+  /* Sections drift in once, unless the reader prefers less motion. */
+  @media (prefers-reduced-motion: no-preference) {
+    [data-site-mode="dark"] .site-reveal {
+      animation: site-reveal 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    }
+    [data-site-mode="dark"] .site-reveal:nth-child(2) {
+      animation-delay: 0.08s;
+    }
+    [data-site-mode="dark"] .site-reveal:nth-child(3) {
+      animation-delay: 0.16s;
+    }
+    [data-site-mode="dark"] .site-reveal:nth-child(n + 4) {
+      animation-delay: 0.24s;
+    }
+  }
+}
+
+@keyframes site-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

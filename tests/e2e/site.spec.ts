@@ -22,8 +22,14 @@ test("an admin publishes a post and a theme; readers browse, search and follow t
   await admin.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
   await expect(admin.getByRole("link", { name: /View live post/ })).toBeVisible();
 
-  // Change the theme: name, preset, publish.
+  // Change the theme: preset (dark Midnight), then name, publish. Edits made after applying a
+  // preset must keep the preset (the form reloads the new draft first).
   await admin.goto("/admin/theme");
+  await admin.getByRole("combobox", { name: "Preset" }).click();
+  await admin.getByRole("option", { name: "Midnight (dark)" }).click();
+  await admin.getByRole("button", { name: "Apply preset" }).click();
+  await expect(admin.getByText("Preset applied to the draft.")).toBeVisible();
+  await expect(admin.getByRole("combobox", { name: "Color mode" })).toContainText("Dark");
   await admin.getByLabel("Site name").fill(siteName);
   await admin.getByRole("button", { name: "Save draft" }).click();
   await expect(admin.getByText("Draft saved.")).toBeVisible();
@@ -36,6 +42,7 @@ test("an admin publishes a post and a theme; readers browse, search and follow t
   const pageErrors = watchPageErrors(reader);
   await reader.goto("/");
   await expect(reader.getByRole("link", { name: siteName }).first()).toBeVisible();
+  await expect(reader.locator('[data-site-mode="dark"]')).toHaveAttribute("data-theme-preset", "midnight");
   await expect(reader.getByRole("link", { name: title }).first()).toBeVisible();
 
   await reader.goto("/content");

@@ -19,6 +19,22 @@ describe("theme presets", () => {
     expect(PRESETS["tech-blog"].header.sticky).not.toBe(applied.header.sticky);
     expect(presetConfig(DEFAULT_PRESET).preset).toBe(DEFAULT_PRESET);
   });
+
+  it("Midnight is the dark preset; themes saved before color modes read as light", () => {
+    expect(PRESETS.midnight.tokens.mode).toBe("dark");
+    expect(THEME_PRESETS.filter((p) => PRESETS[p].tokens.mode === "dark")).toEqual(["midnight"]);
+    const legacy = structuredClone(PRESETS["tech-blog"]) as { tokens: Record<string, unknown> };
+    delete legacy.tokens.mode;
+    const parsed = themeConfigSchema.safeParse(legacy);
+    expect(parsed.success && parsed.data.tokens.mode).toBe("light");
+    expect(
+      themeConfigSchema.safeParse({ ...PRESETS.midnight, tokens: { ...PRESETS.midnight.tokens, mode: "dim" } }).success,
+    ).toBe(false);
+  });
+
+  it("the Midnight accent keeps readable text on buttons", () => {
+    expect(readableOn(PRESETS.midnight.tokens.primary)).toBe("#111111");
+  });
 });
 
 describe("theme validation", () => {
