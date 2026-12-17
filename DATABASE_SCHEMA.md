@@ -134,15 +134,21 @@ Invariants (service, in transactions): at most 4 levels; a category cannot move 
 Indexes: `{folderId:1, createdAt:-1}` · `{ownerUserId:1, createdAt:-1}` · `{checksum:1}` (dedupe) · `{kind:1, createdAt:-1}` · text `{originalName, alt, caption, title}` · `{usageCount:1, createdAt:1}` (unused detection)
 Usage is derived from `posts.derived.mediaIds` (+ authors, categories, theme) by a job → `usageCount`. No unbounded "usedBy" array.
 
-**mediaFolders** — `{ name, parentId?, path }` · `{path:1}` unique
+**media** ✅ *implemented (Phase 8, images only)* — `{ ownerUserId, kind:'image', originalName, mime, size, checksum, width, height, variants[{width,height,key,size,format}], alt, caption, title, credit, tags[], status:'ready', deletedAt }`; indexes `{deletedAt, createdAt, _id}`, `{ownerUserId, deletedAt, createdAt}`, `{ownerUserId, checksum}`, text on name/alt/caption/title. No `usageCount` field: usage is derived on demand from posts.
+
+**storageBlobs** ✅ *(Phase 8, `STORAGE_DRIVER=mongo`)* — `{ key (unique), contentType, size, data }`.
+
+**posts** gained `featuredMediaId` (working and live copies) and `derived.mediaIds` (Phase 8).
+
+**mediaFolders** — *not implemented yet*: `{ name, parentId?, path }` · `{path:1}` unique
 
 ### 1.5 Engagement
 
-**comments**
+**comments** ✅ *implemented (Phase 8, registered users; no guest comments, likes or spam score yet; adds `holdReason`, `moderatedBy/At`; depth 0–2)*
 `{ postId, authorUserId?, guest?{name, emailHash}, parentId?, rootId?, depth (≤ 3), body (plain text / limited markdown, sanitized), status: 'pending'|'published'|'rejected'|'spam'|'flagged', spamScore?, ipPrefix?, likeCount, replyCount, editedAt?, deletedAt? }`
 Indexes: `{postId:1, status:1, rootId:1, createdAt:1}` · `{rootId:1, createdAt:1}` · `{authorUserId:1, createdAt:-1}` · `{status:1, createdAt:-1}` (moderation queue)
 
-**reactions** (likes & bookmarks)
+**reactions** (likes & bookmarks) ✅ *implemented (Phase 8, `targetType` is `post` only)*
 `{ userId, targetType: 'post'|'comment', targetId, type: 'like'|'bookmark', createdAt }`
 Indexes: unique `{userId:1, targetType:1, targetId:1, type:1}` · `{targetId:1, type:1}` · `{userId:1, type:1, createdAt:-1}` (my bookmarks)
 

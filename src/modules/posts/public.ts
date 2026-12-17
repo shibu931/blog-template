@@ -3,6 +3,7 @@ import { Types } from "mongoose";
 import { slugSchema } from "@/lib/slug";
 import { getAuthorsByIds } from "@/modules/authors";
 import { categorySubtreeIds, getCategoriesByIds } from "@/modules/categories";
+import { getMediaByIds } from "@/modules/media";
 import { findRedirect } from "@/modules/redirects";
 import { getTagsByIds } from "@/modules/tags";
 import { Posts } from "./model";
@@ -43,6 +44,7 @@ const SUMMARY_PROJECTION = {
   "live.categoryId": 1,
   "live.tagIds": 1,
   "live.visibility": 1,
+  "live.featuredMediaId": 1,
   "live.publishedAt": 1,
   "live.updatedAt": 1,
 } as const;
@@ -53,15 +55,17 @@ async function toSummaries(docs: PublicDoc[]): Promise<PublicPostSummaryDTO[]> {
 }
 
 async function toPublicDTOs(docs: PublicDoc[]): Promise<PublicPostDTO[]> {
-  const [authors, categories, tags] = await Promise.all([
+  const [authors, categories, tags, media] = await Promise.all([
     getAuthorsByIds(docs.map((d) => d.authorId.toString())),
     getCategoriesByIds(docs.flatMap((d) => (d.live.categoryId ? [d.live.categoryId.toString()] : []))),
     getTagsByIds(docs.flatMap((d) => d.live.tagIds.map(String))),
+    getMediaByIds(docs.flatMap((d) => (d.live.featuredMediaId ? [d.live.featuredMediaId.toString()] : []))),
   ]);
   return docs.map((d) => {
     const live = d.live;
     const author = authors.get(d.authorId.toString());
     const category = live.categoryId ? categories.get(live.categoryId.toString()) : undefined;
+    const cover = live.featuredMediaId ? media.get(live.featuredMediaId.toString()) : undefined;
     return {
       id: d._id.toString(),
       slug: live.slug,
@@ -87,6 +91,7 @@ async function toPublicDTOs(docs: PublicDoc[]): Promise<PublicPostDTO[]> {
         const tag = tags.get(t.toString());
         return tag ? [{ name: tag.name, slug: tag.slug }] : [];
       }),
+      featuredImage: cover ? { id: cover.id, alt: cover.alt, width: cover.width, height: cover.height } : null,
       publishedAt: live.publishedAt.toISOString(),
       updatedAt: live.updatedAt.toISOString(),
     };
@@ -240,4 +245,45 @@ export async function getPublicAuthorCounts(now = new Date()): Promise<Map<strin
     { $sort: { n: -1 } },
   ]);
   return new Map(rows.map((r) => [r._id.toString(), r.n]));
+}
+
+export interface PublicPostRef {
+  id: string;
+  title: string;
+  path: string;
+  /** User who owns the post (for notifications); never sent to readers. */
+  ownerUserId: string | null;
+}
+
+/** Minimal facts about public posts, for engagement features that must only act on visible posts. */
+export async function getPublicPostRefs(ids: string[], now = new Date()): Promise<Map<string, PublicPostRef>> {
+  const valid = [...new Set(ids)].filter((id) => Types.ObjectId.isValid(id));
+  if (valid.length === 0) return new Map();
+  const docs = await Posts()
+    .find({ ...publicPostFilter(now), _id: { $in: valid } }, { authorId: 1, "live.title": 1, "live.slug": 1 })
+    .lean<{ _id: Types.ObjectId; authorId: Types.ObjectId; live: { title: string; slug: string } }[]>();
+  const authors = await getAuthorsByIds(docs.map((d) => d.authorId.toString()));
+  return new Map(
+    docs.map((d) => [
+      d._id.toString(),
+      {
+        id: d._id.toString(),
+        title: d.live.title,
+        path: contentPath(d.live.slug),
+        ownerUserId: authors.get(d.authorId.toString())?.userId ?? null,
+      },
+    ]),
+  );
+}
+
+/** Public summaries of the given posts in the order of `ids` (posts no longer public are skipped). */
+export async function listPublicPostsByIds(ids: string[], now = new Date()): Promise<PublicPostSummaryDTO[]> {
+  const valid = ids.filter((id) => Types.ObjectId.isValid(id));
+  if (valid.length === 0) return [];
+  const docs = await Posts()
+    .find({ ...publicPostFilter(now), _id: { $in: valid } }, SUMMARY_PROJECTION)
+    .lean<PublicDoc[]>();
+  const summaries = await toSummaries(docs);
+  const byId = new Map(summaries.map((s) => [s.id, s]));
+  return valid.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
 }

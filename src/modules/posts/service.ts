@@ -15,6 +15,7 @@ import { slugify, uniqueSlug } from "@/lib/slug";
 import { recordAudit } from "@/modules/audit";
 import { ensureAuthorForUser, getAuthorsByIds } from "@/modules/authors";
 import { categoryExists, setCategoryPostCounts } from "@/modules/categories";
+import { findUsableMediaIds } from "@/modules/media";
 import { notifyUser, type NewNotification } from "@/modules/notifications";
 import { can, type Actor } from "@/modules/rbac";
 import { findRedirect, recordMove } from "@/modules/redirects";
@@ -72,6 +73,7 @@ export interface LiveDoc {
   categoryId: Types.ObjectId | null;
   tagIds: Types.ObjectId[];
   visibility: PostVisibility;
+  featuredMediaId?: Types.ObjectId | null;
   publishedAt: Date;
   updatedAt: Date;
 }
@@ -97,6 +99,7 @@ export interface PostDoc {
   categoryId: Types.ObjectId | null;
   tagIds: Types.ObjectId[];
   visibility: PostVisibility;
+  featuredMediaId?: Types.ObjectId | null;
   seo: PostSeo;
   source: { type: SourceType; url: string; attribution: string };
   status: PostStatus;
@@ -247,7 +250,19 @@ function storedDerived(d: DerivedContent): StoredDerived {
     toc: d.toc,
     linkCount: d.linkCount,
     externalLinkCount: d.externalLinkCount,
+    mediaIds: d.mediaIds,
   };
+}
+
+/** Every image in the body must exist in the library (a deleted or invented id is refused). */
+async function assertMediaUsable(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const usable = await findUsableMediaIds(ids);
+  if (ids.some((id) => !usable.has(id))) {
+    throw errors.validation("An image in this post is no longer in the media library.", {
+      doc: ["An image in this post is no longer in the media library."],
+    });
+  }
 }
 
 const slugFieldError = (message: string) => errors.validation("Check the highlighted fields.", { slug: [message] });
@@ -392,6 +407,7 @@ export async function createPost(actor: Actor, input: unknown): Promise<{ id: st
       ? plainTextToDocument(data.body)
       : prepareDocument(data.doc, { canHtmlBlock: can(actor, "post.htmlBlock") });
   const derived = deriveContent(doc);
+  await assertMediaUsable([...derived.mediaIds, ...(data.featuredMediaId ? [data.featuredMediaId] : [])]);
 
   return withTransaction(async (session) => {
     const tagIds = await validateTaxonomy(data.categoryId, data.tagIds, session);
@@ -441,6 +457,7 @@ export async function createPost(actor: Actor, input: unknown): Promise<{ id: st
           categoryId: data.categoryId ? oid(data.categoryId) : null,
           tagIds: tagIds.map(oid),
           visibility: data.visibility,
+          featuredMediaId: data.featuredMediaId ? oid(data.featuredMediaId) : null,
           seo: data.seo,
           source: data.source,
           status: "draft",
@@ -497,6 +514,9 @@ export async function updatePost(actor: Actor, input: unknown): Promise<SaveResu
             existingHtml: collectHtmlBlocks(post.content.doc),
           });
     const derived = deriveContent(doc);
+    const featuredId = data.featuredMediaId ?? null;
+    const featuredChanged = featuredId !== (post.featuredMediaId?.toString() ?? null);
+    await assertMediaUsable([...derived.mediaIds, ...(featuredChanged && featuredId ? [featuredId] : [])]);
 
     const tagIds = await validateTaxonomy(data.categoryId, data.tagIds, session);
     const slug = data.slug ?? post.slug;
@@ -523,13 +543,14 @@ export async function updatePost(actor: Actor, input: unknown): Promise<SaveResu
         url: post.source.url,
         attribution: post.source.attribution,
       });
-    if (!changed && !sourceChanged) {
+    if (!changed && !sourceChanged && !featuredChanged) {
       return { version: post.version, status: post.status, slug: post.slug, revisionCreated: false };
     }
 
     const status = changed ? statusAfterEdit(ctx) : post.status;
     const set: Record<string, unknown> = {
       source: data.source,
+      featuredMediaId: featuredId ? oid(featuredId) : null,
       status,
       lastEditedBy: oid(actor.userId),
     };
@@ -635,6 +656,7 @@ async function makeLive(post: PostDoc, publishedAt: Date, now: Date, session: Cl
     categoryId: post.categoryId,
     tagIds: post.tagIds,
     visibility: post.visibility,
+    featuredMediaId: post.featuredMediaId ?? null,
     // Republishing keeps the original publication date; `updatedAt` shows the change.
     publishedAt: post.live?.publishedAt ?? publishedAt,
     updatedAt: now,
@@ -1108,6 +1130,9 @@ export async function saveAutosave(actor: Actor, input: unknown): Promise<{ save
     existingHtml: collectHtmlBlocks(post.content.doc),
   });
   const savedAt = new Date();
+  // The post was saved after this draft began (an autosave still in flight when the author
+  // pressed Save): the saved copy already holds those edits, so a recovery draft would be stale.
+  if (data.baseVersion < post.version) return { savedAt: savedAt.toISOString() };
   await PostAutosaves().updateOne(
     { postId: post._id, userId: oid(actor.userId) },
     {

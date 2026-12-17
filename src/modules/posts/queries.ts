@@ -252,6 +252,7 @@ export async function getPostForEditor(actor: Actor, id: string, now = new Date(
       return tag ? [{ id: tag.id, name: tag.name }] : [];
     }),
     visibility: post.visibility,
+    featuredMediaId: post.featuredMediaId?.toString() ?? null,
     seo: {
       title: post.seo.title,
       description: post.seo.description,
@@ -474,4 +475,69 @@ export async function getAuthorPostStats(actor: Actor, authorId: string): Promis
       updatedAt: p.updatedAt.toISOString(),
     })),
   };
+}
+
+/** Posts (not in the trash) whose working or live copy uses the library image. */
+export async function countPostsUsingMedia(mediaId: string): Promise<number> {
+  if (!Types.ObjectId.isValid(mediaId)) return 0;
+  return Posts().countDocuments({
+    deletedAt: null,
+    $or: [
+      { "derived.mediaIds": mediaId },
+      { "live.derived.mediaIds": mediaId },
+      { featuredMediaId: mediaId },
+      { "live.featuredMediaId": mediaId },
+    ],
+  });
+}
+
+/** Per-image post counts for a page of the media library. */
+export async function getMediaUsage(mediaIds: string[]): Promise<Map<string, number>> {
+  const valid = mediaIds.filter((id) => Types.ObjectId.isValid(id));
+  const usage = new Map<string, number>(valid.map((id) => [id, 0]));
+  if (valid.length === 0) return usage;
+  const ids = valid.map((id) => new Types.ObjectId(id));
+  const rows = await Posts()
+    .find(
+      {
+        deletedAt: null,
+        $or: [
+          { "derived.mediaIds": { $in: ids } },
+          { "live.derived.mediaIds": { $in: ids } },
+          { featuredMediaId: { $in: ids } },
+          { "live.featuredMediaId": { $in: ids } },
+        ],
+      },
+      { "derived.mediaIds": 1, "live.derived.mediaIds": 1, featuredMediaId: 1, "live.featuredMediaId": 1 },
+    )
+    .lean<
+      {
+        derived?: { mediaIds?: Types.ObjectId[] };
+        featuredMediaId?: Types.ObjectId | null;
+        live?: { derived?: { mediaIds?: Types.ObjectId[] }; featuredMediaId?: Types.ObjectId | null } | null;
+      }[]
+    >();
+  for (const row of rows) {
+    const used = new Set(
+      [
+        ...(row.derived?.mediaIds ?? []),
+        ...(row.live?.derived?.mediaIds ?? []),
+        ...(row.featuredMediaId ? [row.featuredMediaId] : []),
+        ...(row.live?.featuredMediaId ? [row.live.featuredMediaId] : []),
+      ].map((id) => id.toString()),
+    );
+    for (const id of used) if (usage.has(id)) usage.set(id, (usage.get(id) ?? 0) + 1);
+  }
+  return usage;
+}
+
+/** Every library image used by a non-deleted post (for "unused" filtering). Bounded by the library size. */
+export async function listUsedMediaIds(): Promise<string[]> {
+  const [working, live, cover, liveCover] = await Promise.all([
+    Posts().distinct("derived.mediaIds", { deletedAt: null }),
+    Posts().distinct("live.derived.mediaIds", { deletedAt: null }),
+    Posts().distinct("featuredMediaId", { deletedAt: null }),
+    Posts().distinct("live.featuredMediaId", { deletedAt: null }),
+  ]);
+  return [...new Set([...working, ...live, ...cover, ...liveCover].filter(Boolean).map((id) => String(id)))];
 }

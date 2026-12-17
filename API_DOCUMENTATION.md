@@ -110,6 +110,30 @@ Post access is decided per post by the workflow rules in `src/modules/posts/work
 | `followAuthorAction` | auth · 60/h | `{ authorId }` | `{ following: true, followerCount }` — idempotent; not yourself (`UNPROCESSABLE`), unknown or suspended author `NOT_FOUND` |
 | `unfollowAuthorAction` | auth · 60/h | `{ authorId }` | `{ following: false }` — idempotent |
 
+### `@/modules/media/actions`
+| Action | Access | Notes |
+|---|---|---|
+| `uploadMediaAction` | `media.upload` | FormData with `file`; JPEG/PNG/WebP/GIF/AVIF ≤ 4 MB; re-encoded to WebP variants; 40 uploads/hour. |
+| `listMediaAction` | signed in | Own images, or all with `media.manage.any`; search, unused filter, cursor `before`. Includes usage counts. |
+| `updateMediaAction` | owner (`media.manage.own`) or `media.manage.any` | Alt, caption, title, credit, tags. Others get not found. |
+| `deleteMediaAction` | same | Refused (conflict) while any post uses the image. |
+
+### `GET /media/[id]/[width]`
+Public image bytes (nearest variant), immutable cache, `nosniff`, sandboxed CSP. 404 for unknown or deleted ids.
+
+### `@/modules/reactions/actions`
+`setReactionAction({postId, type: like|bookmark, on})` (`reaction.create`, idempotent, public posts only) and `getReactionStateAction({postId})` (public; counts plus the viewer's own state).
+
+### `@/modules/comments/actions`
+| Action | Access | Notes |
+|---|---|---|
+| `createCommentAction` | `comment.create` | Public posts only; held per moderation setting; duplicate submit returns the same comment. |
+| `listCommentsAction` | public | Published comments; viewers also see their own held ones. |
+| `editCommentAction` / `deleteOwnCommentAction` | author of the comment | Edit window 15 min; edits are re-checked. |
+| `moderateCommentAction` / `listModerationAction` | `comment.moderate` | Approve, reject, spam; audited; notifies the commenter. |
+
+Settings: `updateCommentSettingsAction` (`settings.site`): enabled, moderation `first|all|none`, `maxLinks`.
+
 ### `@/modules/themes/actions`
 | Action | Access | Notes |
 |---|---|---|
@@ -172,6 +196,14 @@ All under `/admin`: rendered per request, strict nonce CSP, `noindex`. Without a
 | `/admin/settings` (workflow card) | `settings.site` | Require review; publish on approval. |
 
 The Overview shows post counts (published, pending review, scheduled, drafts) to anyone who can read posts, scoped like the post list.
+
+## Pages (dashboard, Phase 8)
+
+| Path | Permission | Notes |
+|---|---|---|
+| `/admin/media` | `media.manage.own` or `.any` | Library: upload, search, unused filter, details, delete. |
+| `/admin/comments` | `comment.moderate` | Review queue with status tabs. |
+| `/account/bookmarks`, `/account/comments` | signed in | The user's saved posts and written comments. |
 
 ## Pages (public)
 

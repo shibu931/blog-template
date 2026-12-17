@@ -1,7 +1,9 @@
 import {
   Bell,
+  MessagesSquare,
   FileText,
   FolderTree,
+  Images,
   Palette,
   PenLine,
   UserPen,
@@ -25,6 +27,8 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   tags: Tags,
   authors: UserPen,
   writing: PenLine,
+  media: Images,
+  comments: MessagesSquare,
   theme: Palette,
 };
 

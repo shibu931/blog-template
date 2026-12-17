@@ -86,4 +86,4 @@ The first `npm test` downloads a MongoDB binary (~100 MB) into the user cache.
    - cron-job.org: URL `https://<your-domain>/api/cron/tick`, method GET, header `Authorization: Bearer <CRON_SECRET>`.
    - Correctness does not depend on the pinger (see ARCHITECTURE.md §16.1); it only affects freshness.
 
-Hobby plan notes: non-commercial use only; request bodies are limited to 4.5 MB (media uploads go directly to object storage from Phase 8); the filesystem is read-only, so `STORAGE_DRIVER=local` is development-only.
+Hobby plan notes: non-commercial use only; request bodies are limited to 4.5 MB (uploads are limited to 4 MB for that reason); the filesystem is read-only, so `STORAGE_DRIVER=local` is development-only. **On Vercel set `STORAGE_DRIVER=mongo`**: images are then stored in your Atlas database (collection `storageBlobs`), which needs no extra service. Mind the Atlas free-tier size (512 MB): each upload stores up to three WebP variants.

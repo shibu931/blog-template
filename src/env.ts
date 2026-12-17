@@ -44,8 +44,12 @@ const schema = z.object({
 
   RATE_LIMIT_STORE: z.enum(["mongo", "memory"]).default("mongo"),
 
-  /** `local` is for development only (Vercel's filesystem is read-only). */
-  STORAGE_DRIVER: z.enum(["local"]).default("local"),
+  /**
+   * `local` is for development only (Vercel's filesystem is read-only). `mongo` keeps
+   * objects in the content database: it works anywhere the app runs (no extra service) and
+   * suits blog-sized libraries; an S3/R2 driver can be added behind the same interface.
+   */
+  STORAGE_DRIVER: z.enum(["local", "mongo"]).default("local"),
   STORAGE_LOCAL_DIR: z.string().default(".storage"),
 
   /** Only the console adapter exists in Phase 1; real providers arrive with notifications. */

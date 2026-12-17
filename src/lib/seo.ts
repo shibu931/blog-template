@@ -32,6 +32,7 @@ export interface ArticleMeta {
   visibility: "public" | "unlisted" | "members";
   author: { name: string } | null;
   tags: { name: string }[];
+  featuredImage?: { id: string; width: number; height: number } | null;
   publishedAt: string;
   updatedAt: string;
 }
@@ -56,8 +57,17 @@ export function articleMetadata(post: ArticleMeta, site: SiteIdentity, baseUrl: 
       modifiedTime: post.updatedAt,
       authors: post.author ? [post.author.name] : undefined,
       tags: post.tags.map((t) => t.name),
+      images: post.featuredImage
+        ? [
+            {
+              url: absoluteUrl(baseUrl, `/media/${post.featuredImage.id}/1920`),
+              width: post.featuredImage.width,
+              height: post.featuredImage.height,
+            },
+          ]
+        : undefined,
     },
-    twitter: { card: "summary", title, description },
+    twitter: { card: post.featuredImage ? "summary_large_image" : "summary", title, description },
   };
 }
 

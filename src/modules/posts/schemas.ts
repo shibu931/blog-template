@@ -88,6 +88,8 @@ export const postFieldsSchema = z.object({
   categoryId: objectId.nullable().default(null),
   tagIds: z.array(objectId).max(MAX_TAGS, `At most ${MAX_TAGS} tags.`).default([]),
   visibility: z.enum(POST_VISIBILITIES).default("public"),
+  /** Cover image from the media library (not part of revisions). */
+  featuredMediaId: objectId.nullable().default(null),
   seo: postSeoSchema.default({ title: "", description: "", canonicalUrl: "", focusKeyword: "", noindex: false }),
   source: postSourceSchema.default({ type: "original", url: "", attribution: "" }),
 });

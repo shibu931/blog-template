@@ -20,6 +20,9 @@ export {
 } from "./service";
 export {
   listPostsForAdmin,
+  countPostsUsingMedia,
+  getMediaUsage,
+  listUsedMediaIds,
   countPostsByStatus,
   searchPostsForActor,
   getPostForEditor,
@@ -40,6 +43,9 @@ export {
   getAdjacentPosts,
   getPublicCategoryCounts,
   getPublicAuthorCounts,
+  getPublicPostRefs,
+  listPublicPostsByIds,
+  type PublicPostRef,
   type PublicListQuery,
   type PublicPostLookup,
 } from "./public";

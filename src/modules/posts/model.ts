@@ -28,6 +28,7 @@ const derivedSchema = new Schema(
     toc: { type: [new Schema({ id: String, level: Number, text: String }, { _id: false })], default: [] },
     linkCount: { type: Number, default: 0 },
     externalLinkCount: { type: Number, default: 0 },
+    mediaIds: { type: [Schema.Types.ObjectId], default: [] },
   },
   { _id: false },
 );
@@ -45,6 +46,7 @@ const liveSchema = new Schema(
     categoryId: { type: Schema.Types.ObjectId, default: null },
     tagIds: { type: [Schema.Types.ObjectId], default: [] },
     visibility: { type: String, enum: POST_VISIBILITIES, required: true },
+    featuredMediaId: { type: Schema.Types.ObjectId, default: null },
     publishedAt: { type: Date, required: true },
     updatedAt: { type: Date, required: true },
   },
@@ -78,6 +80,7 @@ const postSchema = new Schema(
     categoryId: { type: Schema.Types.ObjectId, default: null },
     tagIds: { type: [Schema.Types.ObjectId], default: [] },
     visibility: { type: String, enum: POST_VISIBILITIES, default: "public" },
+    featuredMediaId: { type: Schema.Types.ObjectId, default: null },
     seo: { type: seoSchema, default: () => ({}) },
     source: {
       type: { type: String, enum: SOURCE_TYPES, default: "original" },

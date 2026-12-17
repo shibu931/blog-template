@@ -96,6 +96,20 @@ Report vulnerabilities privately to the project owner. Do not open public issues
 | SEO rules | `noindex` for unlisted/members posts, posts that ask for it, search results and not-found pages; canonical and OG metadata built from live data. | `src/lib/seo.ts` | unit |
 | Cache | Cached loaders hold only public data; members-only bodies are rendered only to signed-in readers. Tag expiry on every mutating action. | `src/site/data.ts` | integration |
 
+### Phase 8 — Media & engagement
+
+| Area | Control | Where | Tested |
+|---|---|---|---|
+| Upload validation | Format from magic bytes (not name or declared type); must decode with sharp; ≤ 4 MB; ≤ 40 megapixels (decompression bombs refused); SVG, HTML and other types refused. | `media/processing.ts` | integration |
+| Stored content | Only re-encoded WebP derived from the pixels is kept: EXIF/GPS and any appended payload are dropped; original bytes are never stored or served. Names are labels only (path parts and control characters removed); storage keys are generated. | `processing.ts`, `service.ts` | integration |
+| Upload endpoint | A Server Action: origin check, 40/hour rate limit, `media.upload` permission, same-origin only. | `media/actions.ts` | integration + e2e |
+| Library access | Owners see/edit only their images; library managers all; others get not found. Deleting is refused while a post uses the image. | `media/service.ts` | integration |
+| Delivery | `nosniff`, `default-src 'none'; sandbox`, immutable cache; ids validated before any lookup. | `app/media/[id]/[width]` | e2e |
+| Posts → images | Posts hold ids, not URLs; ids are checked against the library on save; `image` attrs are strict (no `src`). | `editor/document.ts`, `posts/service.ts` | unit + integration |
+| Reactions | Need sign-in and `reaction.create`; only public posts; idempotent; users only touch their own rows. | `reactions/service.ts` | integration |
+| Comments | Registered users only; plain text rendered by React (escaped); length and control characters cleaned; first-comment and link holds; moderation needs `comment.moderate`, audited; held, rejected and spam comments never reach the public list; duplicate submit collapses; own-edit window and re-check. | `comments/service.ts` | integration + e2e |
+| Autosave | An autosave older than the saved post is ignored. | `posts/service.ts` | integration |
+
 ### Known limitations (tracked)
 
 - **Public-page CSP allows `'unsafe-inline'` scripts**, because nonces force dynamic rendering of cached pages. Mitigation: public pages never render unsanitized HTML (Phase 5/7). `/admin` and `/account` have the strict nonce CSP (Phase 3).

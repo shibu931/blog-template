@@ -16,6 +16,8 @@ export type NavIcon =
   | "tags"
   | "authors"
   | "writing"
+  | "media"
+  | "comments"
   | "theme";
 
 export interface NavItem {
@@ -75,6 +77,20 @@ export const ADMIN_NAV: NavGroup[] = [
         icon: "writing",
         anyOf: ["post.create"],
         keywords: ["author dashboard", "my posts", "stats"],
+      },
+      {
+        title: "Comments",
+        href: "/admin/comments",
+        icon: "comments",
+        anyOf: ["comment.moderate"],
+        keywords: ["moderation", "replies", "spam"],
+      },
+      {
+        title: "Media",
+        href: "/admin/media",
+        icon: "media",
+        anyOf: ["media.manage.own", "media.manage.any"],
+        keywords: ["images", "uploads", "library"],
       },
       { title: "Tags", href: "/admin/tags", icon: "tags", anyOf: ["tag.manage"], keywords: ["labels", "taxonomy"] },
     ],

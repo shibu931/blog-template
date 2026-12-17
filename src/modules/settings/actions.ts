@@ -26,3 +26,14 @@ export const updateWorkflowSettingsAction = defineAction({
     return value;
   },
 });
+
+export const updateCommentSettingsAction = defineAction({
+  name: "settings.updateComments",
+  access: { permissions: [SETTINGS.comments.permission] },
+  input: SETTINGS.comments.schema,
+  handler: async ({ input, auth }) => {
+    const value = await updateSettings(auth.actor, "comments", input);
+    revalidatePath("/admin/settings");
+    return value;
+  },
+});

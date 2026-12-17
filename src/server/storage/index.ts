@@ -2,6 +2,7 @@ import "server-only";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { env } from "@/env";
+import { StorageBlobs } from "./mongo-model";
 
 /**
  * Object storage adapter.
@@ -56,12 +57,40 @@ export function createLocalStorage(rootDir: string): StorageAdapter {
   };
 }
 
+/** Objects stored as documents (≤ 16 MB each; media variants are far smaller). */
+export function createMongoStorage(): StorageAdapter {
+  return {
+    async put(key, body, options) {
+      assertSafeKey(key);
+      await StorageBlobs().updateOne(
+        { key },
+        { $set: { contentType: options.contentType, size: body.byteLength, data: Buffer.from(body) } },
+        { upsert: true },
+      );
+    },
+    async get(key) {
+      assertSafeKey(key);
+      // `lean()` returns BSON Binary for Buffer fields (a Buffer only on hydrated documents).
+      const doc = await StorageBlobs().findOne({ key }).lean<{ data: Buffer | { value(): Uint8Array } }>();
+      if (!doc) return null;
+      return Buffer.isBuffer(doc.data) ? new Uint8Array(doc.data) : new Uint8Array(doc.data.value());
+    },
+    async delete(key) {
+      assertSafeKey(key);
+      await StorageBlobs().deleteOne({ key });
+    },
+  };
+}
+
 let instance: StorageAdapter | undefined;
 
 export function storage(): StorageAdapter {
   if (instance) return instance;
   const e = env();
   switch (e.STORAGE_DRIVER) {
+    case "mongo":
+      instance = createMongoStorage();
+      return instance;
     case "local":
       if (process.env.VERCEL) {
         throw new Error(

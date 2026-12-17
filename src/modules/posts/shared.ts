@@ -50,6 +50,7 @@ export interface PostEditorDTO {
   categoryId: string | null;
   tags: { id: string; name: string }[];
   visibility: PostVisibility;
+  featuredMediaId: string | null;
   seo: PostSeo;
   source: { type: SourceType; url: string; attribution: string };
   derived: {
@@ -117,6 +118,8 @@ export interface PublicPostDTO {
   author: { name: string; slug: string } | null;
   category: { name: string; path: string; breadcrumb: string[] } | null;
   tags: { name: string; slug: string }[];
+  /** Cover image (library image), when the post has one. */
+  featuredImage: { id: string; alt: string; width: number; height: number } | null;
   publishedAt: string;
   updatedAt: string;
 }

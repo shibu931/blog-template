@@ -13,7 +13,7 @@ describe("env", () => {
     const e = env();
     expect(e.NODE_ENV).toBe("test");
     expect(e.MONGODB_MAX_POOL_SIZE).toBe(5);
-    expect(e.STORAGE_DRIVER).toBe("local");
+    expect(e.STORAGE_DRIVER).toBe("mongo");
   });
 
   it("strips trailing slashes from APP_URL", () => {

@@ -14,6 +14,9 @@ import { z } from "zod";
  */
 export const CONTENT_SCHEMA_VERSION = 2;
 
+/** Media library ids are 24-character hex strings (MongoDB ObjectIds). */
+export const MEDIA_ID_PATTERN = /^[a-f0-9]{24}$/;
+
 const MAX_TEXT = 20_000;
 const MAX_DEPTH = 12;
 export const MAX_HTML_BLOCK_CHARS = 20_000;
@@ -85,7 +88,15 @@ export type BlockNode =
   | { type: "callout"; attrs?: { tone?: Exclude<CalloutTone, "info"> }; content: BlockNode[] }
   | { type: "table"; content: TableRow[] }
   | { type: "embed"; attrs: { provider: EmbedProvider; id: string; title?: string } }
+  | { type: "image"; attrs: ImageAttrs }
   | { type: "htmlBlock"; attrs: { html: string } };
+export interface ImageAttrs {
+  mediaId: string;
+  alt?: string;
+  caption?: string;
+  width?: number;
+  height?: number;
+}
 export type ListItem = { type: "listItem"; content: BlockNode[] };
 export type TableRow = { type: "tableRow"; content: TableCell[] };
 export type TableCell = {
@@ -136,6 +147,16 @@ const tableCellSchema: z.ZodType<TableCell> = z.lazy(() =>
 const tableRowSchema: z.ZodType<TableRow> = z.lazy(() =>
   z.object({ type: z.literal("tableRow"), content: z.array(tableCellSchema).min(1).max(20) }).strict(),
 );
+
+const imageAttrs = z
+  .object({
+    mediaId: z.string().regex(MEDIA_ID_PATTERN),
+    alt: z.string().max(300).optional(),
+    caption: z.string().max(300).optional(),
+    width: z.number().int().min(1).max(20000).optional(),
+    height: z.number().int().min(1).max(20000).optional(),
+  })
+  .strict();
 
 const embedAttrs = z
   .object({
@@ -208,6 +229,7 @@ const blockSchema: z.ZodType<BlockNode> = z.lazy(() =>
       .strict(),
     z.object({ type: z.literal("table"), content: z.array(tableRowSchema).min(1).max(100) }).strict(),
     z.object({ type: z.literal("embed"), attrs: embedAttrs }).strict(),
+    z.object({ type: z.literal("image"), attrs: imageAttrs }).strict(),
     z
       .object({
         type: z.literal("htmlBlock"),
@@ -391,6 +413,9 @@ function blocksToText(blocks: BlockNode[], out: string[]): void {
       case "table":
         for (const row of block.content) for (const cell of row.content) blocksToText(cell.content, out);
         break;
+      case "image":
+        if (block.attrs.caption) out.push(block.attrs.caption);
+        break;
       case "horizontalRule":
       case "embed":
       case "htmlBlock":
@@ -426,6 +451,8 @@ export interface DerivedContent {
   toc: TocEntry[];
   linkCount: number;
   externalLinkCount: number;
+  /** Distinct media library ids used by image blocks, in document order. */
+  mediaIds: string[];
 }
 
 export function slugifyHeading(text: string): string {
@@ -450,6 +477,7 @@ export function deriveContent(doc: PostDocument): DerivedContent {
   const ids = new Map<string, number>();
   let linkCount = 0;
   let externalLinkCount = 0;
+  const mediaIds = new Set<string>();
 
   const scanMarks = (nodes: InlineNode[] | undefined) => {
     for (const n of nodes ?? []) {
@@ -497,6 +525,9 @@ export function deriveContent(doc: PostDocument): DerivedContent {
           if (code) paragraphs.push(code);
           break;
         }
+        case "image":
+          mediaIds.add(block.attrs.mediaId);
+          break;
         case "horizontalRule":
         case "embed":
         case "htmlBlock":
@@ -516,6 +547,7 @@ export function deriveContent(doc: PostDocument): DerivedContent {
     toc,
     linkCount,
     externalLinkCount,
+    mediaIds: [...mediaIds],
   };
 }
 

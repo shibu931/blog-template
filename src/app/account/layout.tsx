@@ -18,6 +18,8 @@ const NAV = [
   { href: "/account", label: "Profile" },
   { href: "/account/preferences", label: "Preferences" },
   { href: "/account/following", label: "Following" },
+  { href: "/account/bookmarks", label: "Bookmarks" },
+  { href: "/account/comments", label: "Comments" },
   { href: "/account/security", label: "Security" },
 ] as const;
 

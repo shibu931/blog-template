@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { formatDate } from "@/lib/format";
+import { mediaSrcSet, mediaUrl } from "@/lib/media-url";
 import type { PublicPostSummaryDTO } from "@/modules/posts/shared";
 import type { ThemeConfig } from "@/modules/themes/shared";
 
@@ -30,6 +31,27 @@ function Meta({ post }: { post: PublicPostSummaryDTO }) {
   );
 }
 
+function Cover({ post, className }: { post: PublicPostSummaryDTO; className?: string }) {
+  const image = post.featuredImage;
+  if (!image) return null;
+  return (
+    <Link href={post.path} tabIndex={-1} aria-hidden className={className}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- library variants are already resized */}
+      <img
+        src={mediaUrl(image.id, 480)}
+        srcSet={mediaSrcSet(image.id)}
+        sizes="(min-width: 640px) 320px, 100vw"
+        alt=""
+        width={image.width}
+        height={image.height}
+        loading="lazy"
+        decoding="async"
+        className="aspect-[16/9] w-full rounded-[var(--radius)] object-cover"
+      />
+    </Link>
+  );
+}
+
 /** One post in a list. The variant comes from the theme. */
 export function PostCard({ post, variant }: { post: PublicPostSummaryDTO; variant: Variant }) {
   const title = (
@@ -57,7 +79,7 @@ export function PostCard({ post, variant }: { post: PublicPostSummaryDTO; varian
     case "horizontal":
       return (
         <article className="grid gap-2 sm:grid-cols-[10rem_1fr] sm:gap-6">
-          <Meta post={post} />
+          {post.featuredImage ? <Cover post={post} /> : <Meta post={post} />}
           <div className="flex flex-col gap-1.5">
             <h3 className="text-xl font-semibold tracking-tight">{title}</h3>
             {post.excerpt && <p className="text-muted-foreground">{post.excerpt}</p>}
@@ -66,7 +88,8 @@ export function PostCard({ post, variant }: { post: PublicPostSummaryDTO; varian
       );
     default:
       return (
-        <article className="flex flex-col gap-1.5 rounded-[var(--radius)] border p-5">
+        <article className="flex flex-col gap-3 rounded-[var(--radius)] border p-5">
+          <Cover post={post} />
           <h3 className="text-xl font-semibold tracking-tight">{title}</h3>
           {post.excerpt && <p className="text-muted-foreground">{post.excerpt}</p>}
           <Meta post={post} />

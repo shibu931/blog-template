@@ -1,7 +1,7 @@
 # Development Progress
 
 ## Current phase
-**Phase 7 — Public website & themes: complete (2026-12-17), not yet committed.** Phase 6 committed as `5b5b8ea`. Next: Phase 8 — Media, comments and engagement (awaiting go-ahead).
+**Phase 8 — Media & engagement: complete (2026-12-17), not yet committed.** Phase 7 committed as `627454a`. Next: Phase 9 — Analytics engine (awaiting go-ahead).
 
 ## Completed
 
@@ -60,6 +60,14 @@
 | 2026-12-16 | 6 | Admin Authors list (search, verification filter, sort) and detail (edit, verify with notification, post figures) |
 | 2026-12-16 | 6 | Author dashboard "My writing" with real post figures; `getAuthorPostStats` scoped to the author and reviewers |
 | 2026-12-16 | 6 | Follows module (idempotent follow/unfollow, exact counts under concurrency) and `/account/following`; `/account/preferences` (editor mode) |
+
+## Files created / modified in Phase 8
+- Media: `src/modules/media/` (`model.ts`, `processing.ts` magic-byte sniffing + sharp re-encode, `service.ts`, `actions.ts`, `components/media-library.tsx`), `src/server/storage/` (`mongo` driver + `mongo-model.ts`), `src/lib/media-url.ts`, `src/app/media/[id]/[width]/route.ts`, `src/app/admin/media/page.tsx`
+- Editor: `image` block (`src/editor/document.ts`, `extensions.ts`, `render.tsx`, `rich-editor.tsx` image panel); posts store `derived.mediaIds` and `featuredMediaId` (cover image), validated on save; usage queries in `posts/queries.ts`
+- Reactions: `src/modules/reactions/` (likes, bookmarks, `components/reaction-bar.tsx`), `/account/bookmarks`
+- Comments: `src/modules/comments/` (model, service, actions, `comments-section.tsx`, `moderation-queue.tsx`), `/admin/comments`, `/account/comments`, comments settings card, `src/site/components/engagement.tsx`
+- Posts: `getPublicPostRefs`, `listPublicPostsByIds`; stale autosaves are ignored server-side
+- Tests: `tests/integration/media.test.ts`, `engagement.test.ts`, additions to `editor.test.ts` and `editor-schema.test.ts`, `tests/e2e/engagement.spec.ts`
 
 ## Files created / modified in Phase 7
 - Themes module: `src/modules/themes/` (`schemas.ts` Zod theme config + enums, `presets.ts` six presets, `css.ts` safe CSS variables, `model.ts` `themes` singleton, `service.ts` draft/publish/rollback with audit, `actions.ts`, `components/theme-editor.tsx`)
@@ -133,6 +141,12 @@
 
 ## Tests completed
 
+| Suite (Phase 8) | Result |
+|---|---|
+| `npm run check` (typecheck, lint, tests, build) | ✔ |
+| `npm test` — 35 files, **404 tests** (adds: upload validation (non-images, SVG, fake PNG, empty, oversized, pixel bombs), metadata stripping, variant selection, dedupe, owner/admin library permissions, media in posts (missing ids refused, usage, delete blocked while used, cover image), likes/bookmarks idempotency and public-only targets, comment moderation states, depth limit, duplicate and link holds, edit window, placeholders, moderator-only actions with audit and notifications, stale autosave) | ✔ |
+| `npm run test:e2e` — **22 tests** (adds: upload refusal and success, alt text, cover and inline image in a post, image loads for readers, like/save, comment held then approved by a moderator, guests see it only after approval) | ✔ |
+
 | Suite (Phase 7) | Result |
 |---|---|
 | `npm run check` (typecheck, lint, tests, build) | ✔ |
@@ -189,11 +203,14 @@ Spec scenarios covered so far: **2** (moderator cannot access Super Admin settin
 ## Pending tasks — next
 
 - [x] Phase 7 done
-- [ ] Phase 8 (media, comments, bookmarks) per ARCHITECTURE.md §15
+- [x] Phase 8 done (see limitations)
+- [ ] Phase 9 (analytics engine) per ARCHITECTURE.md §15
+- [ ] Phase 8 leftovers: media folders, author avatars/covers, newsletter (double opt-in) and email notifications (no email provider yet, D2), comment likes, guest comments, presigned direct uploads to S3/R2 for files over 4 MB, usage counting as a job (computed on demand today)
 - [ ] Phase 7 leftovers: author slug-change redirect, internal-link picker in the editor, trending/popular sections (need Phase 9 analytics), sitemap/robots/JSON-LD (Phase 11)
 - [ ] Carried forward: bookmarks and comments in the user dashboard (Phase 8), avatars/covers (Phase 8), public author page + follow button + author-slug redirects (Phase 7), images/figures (Phase 8), internal-link picker (Phase 7), more embed providers, themed preview (Phase 7)
 
 ## Known bugs / limitations
+- **Phase 8:** images only (no documents/video); uploads max 4 MB; storing images in MongoDB suits blog-sized libraries but not large media collections; no media folders yet; editing an inserted image's alt text means re-inserting it; no avatars or author covers; no newsletter or email notifications; only in-app notifications; a deleted image's cached public URL can remain in browser/CDN caches (immutable caching); the comment text is plain text (no formatting, no mentions); reaction and comment widgets load after the article (client fetch).
 - **Phase 7:** no trending/popular sections (analytics, Phase 9); two fonts only (Geist sans, Source Serif 4); card variants classic/horizontal/compact/text; `liveText` exists only for posts published after Phase 7, so older live copies are searchable by title/excerpt only until republished; pages still answer HTTP 200 for missing posts under Cache Components (404 page carries `noindex`); members-only bodies are cached server-side and rendered only to signed-in readers; author slug changes do not redirect yet; JSON-LD, sitemap and robots arrive in Phase 11; Lighthouse was not run in this environment.
 
 - **Public post pages answer 200 for missing posts and redirects (interim):** with Cache Components, request-time `notFound()`/`redirect()` stream after the status is sent (not-found pages carry `noindex`; redirects happen in the browser). Phase 7 makes post pages cached/prerendered on demand so these become real 404/308 responses (SECURITY.md).
@@ -251,3 +268,9 @@ Spec scenarios covered so far: **2** (moderator cannot access Super Admin settin
 | A42 | Public site reads through `'use cache'` loaders tagged `theme/posts/taxonomy/authors`; actions call `updateTag`. A `minute` cache-key argument bounds staleness for scheduled posts (visible within the minute, at most 60s early) | Implemented |
 | A43 | Search = MongoDB `$text` over title, excerpt and a plain-text `liveText` copy; Atlas Search can replace it behind `searchPublicPosts` | Implemented |
 | A44 | Theme preview = `draftMode` cookie, honoured only for users with `theme.edit` | Implemented |
+| A45 | Image storage behind the existing adapter with a new `mongo` driver (objects as documents in Atlas): works on Vercel Hobby with no extra service. S3/R2 stays an option behind the same interface | Implemented |
+| A46 | Uploads are Server Actions (FormData) so origin checks, rate limits and permissions come from `defineAction`; hard limit 4 MB (Vercel body limit) | Implemented |
+| A47 | Uploaded images are decoded and re-encoded to WebP at ≤3 widths; the original bytes are never stored or served. Format comes from magic bytes, never from name or declared type; SVG is refused | Implemented |
+| A48 | Posts reference images by library id (`image` block, `featuredMediaId`); ids are verified on save and usage is derived from `derived.mediaIds`; an image in use cannot be deleted | Implemented |
+| A49 | Comments for registered users only; default moderation holds a person's first comment; links over a limit are held; edited comments are re-checked | Implemented |
+| A50 | Autosave from an older version than the saved post is ignored (fixes a late autosave resurrecting the recovery prompt after Save) | Implemented |

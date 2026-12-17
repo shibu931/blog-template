@@ -7,6 +7,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DocumentContent } from "@/editor/render";
 import { env } from "@/env";
 import { formatDate } from "@/lib/format";
+import { mediaSrcSet, mediaUrl } from "@/lib/media-url";
+import { Engagement } from "@/site/components/engagement";
 import { absoluteUrl, articleMetadata, notFoundMetadata } from "@/lib/seo";
 import { getAuth } from "@/modules/auth";
 import { fontClass } from "@/modules/themes/shared";
@@ -99,6 +101,22 @@ async function Article({ params }: Pick<PageProps<"/content/[slug]">, "params">)
             </p>
           </header>
 
+          {post.featuredImage && (
+            <figure>
+              {/* eslint-disable-next-line @next/next/no-img-element -- library variants are already resized */}
+              <img
+                src={mediaUrl(post.featuredImage.id, 960)}
+                srcSet={mediaSrcSet(post.featuredImage.id)}
+                sizes="(min-width: 768px) 720px, 100vw"
+                alt={post.featuredImage.alt}
+                width={post.featuredImage.width}
+                height={post.featuredImage.height}
+                fetchPriority="high"
+                className="h-auto w-full rounded-[var(--radius)]"
+              />
+            </figure>
+          )}
+
           {canRead ? (
             <div className={`article-body ${fontClass(theme.tokens.bodyFont)}`}>
               <DocumentContent doc={post.doc} />
@@ -139,6 +157,12 @@ async function Article({ params }: Pick<PageProps<"/content/[slug]">, "params">)
 
           {theme.article.showShare && canRead && post.visibility === "public" && (
             <ShareLinks url={url} title={post.title} />
+          )}
+
+          {canRead && (
+            <Suspense fallback={<Skeleton className="h-24 w-full" />}>
+              <Engagement postId={post.id} path={post.path} />
+            </Suspense>
           )}
 
           {theme.article.showAuthorBox && data.author && (

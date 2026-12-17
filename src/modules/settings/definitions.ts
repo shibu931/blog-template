@@ -26,6 +26,20 @@ export const SETTINGS = {
       publishOnApprove: z.boolean().default(false),
     }),
   },
+  comments: {
+    permission: "settings.site",
+    schema: z.object({
+      /** Turn commenting off site-wide (existing comments stay visible). */
+      enabled: z.boolean().default(true),
+      /**
+       * `first`: a user's first comment is held for approval, later ones publish (default);
+       * `all`: every comment is held; `none`: nothing is held (links and edits still are).
+       */
+      moderation: z.enum(["first", "all", "none"]).default("first"),
+      /** Comments with more links than this are held for review. */
+      maxLinks: z.number().int().min(0).max(10).default(2),
+    }),
+  },
 } as const satisfies Record<string, { permission: Permission; schema: z.ZodObject }>;
 
 export type SettingsKey = keyof typeof SETTINGS;

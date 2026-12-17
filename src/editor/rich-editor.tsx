@@ -27,6 +27,7 @@ import {
   Underline as UnderlineIcon,
   Undo2,
   Video,
+  ImageIcon,
   MessageSquareWarning,
   Trash2,
   Unlink,
@@ -34,6 +35,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { cn } from "cn";
 import {
   CALLOUT_TONES,
@@ -42,12 +44,14 @@ import {
   normalizeDocumentJson,
   type PostDocument,
 } from "./document";
+import { MediaLibrary } from "@/modules/media/components/media-library";
+import type { MediaDTO } from "@/modules/media/shared";
 import { parseEmbedUrl } from "./embed";
 import { createEditorExtensions } from "./extensions";
 import { createSlashExtension, type SlashItem, type SlashState } from "./slash";
 
 export type EditorMode = "simple" | "advanced";
-type Panel = "link" | "embed" | "html" | null;
+type Panel = "link" | "embed" | "html" | "image" | null;
 
 export interface RichEditorProps {
   id?: string;
@@ -256,6 +260,16 @@ function slashItems(advanced: boolean, html: boolean, setPanel: (p: Panel) => vo
           del(editor, range)
             .insertContent({ type: "callout", content: [{ type: "paragraph" }] })
             .run(),
+      },
+      {
+        id: "image",
+        label: "Image",
+        hint: "From the media library",
+        keywords: "image picture photo figure media",
+        run: ({ editor, range }) => {
+          del(editor, range).run();
+          setPanel("image");
+        },
       },
       {
         id: "embed",
@@ -473,6 +487,9 @@ function Toolbar({
       >
         <Table2 />
       </Tool>
+      <Tool label="Image" active={panel === "image"} onClick={() => setPanel(panel === "image" ? null : "image")}>
+        <ImageIcon />
+      </Tool>
       {advanced && (
         <>
           <Tool label="Code block" active={s.codeBlock} onClick={() => run().toggleCodeBlock().run()}>
@@ -626,7 +643,96 @@ function TableTools({ editor }: { editor: Editor }) {
   );
 }
 
+function ImagePanel({ editor, close }: { editor: Editor; close: () => void }) {
+  const [picked, setPicked] = useState<MediaDTO | null>(null);
+  const [alt, setAlt] = useState("");
+  const [caption, setCaption] = useState("");
+
+  if (!picked) {
+    return (
+      <div className="flex flex-col gap-2 border-b bg-muted/30 p-3" role="group" aria-label="Insert image">
+        <div className="flex items-center justify-between">
+          <p className="text-sm font-medium">Choose or upload an image</p>
+          <Button type="button" size="sm" variant="ghost" onClick={close}>
+            Cancel
+          </Button>
+        </div>
+        <div className="max-h-72 overflow-y-auto">
+          <MediaLibrary
+            mode="pick"
+            onPick={(m) => {
+              setPicked(m);
+              setAlt(m.alt);
+              setCaption(m.caption);
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
+  const insert = () => {
+    editor
+      .chain()
+      .focus()
+      .insertContent({
+        type: "image",
+        attrs: {
+          mediaId: picked.id,
+          alt: alt.trim() || null,
+          caption: caption.trim() || null,
+          width: picked.width,
+          height: picked.height,
+        },
+      })
+      .run();
+    close();
+  };
+  return (
+    <div className="flex flex-col gap-2 border-b bg-muted/30 p-3" role="group" aria-label="Image details">
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div className="flex flex-col gap-1 text-sm">
+          <Label htmlFor="img-alt">Alt text</Label>
+          <Input id="img-alt" value={alt} maxLength={300} onChange={(e) => setAlt(e.target.value)} />
+        </div>
+        <div className="flex flex-col gap-1 text-sm">
+          <Label htmlFor="img-caption">Caption (optional)</Label>
+          <Input id="img-caption" value={caption} maxLength={300} onChange={(e) => setCaption(e.target.value)} />
+        </div>
+      </div>
+      {!alt.trim() && (
+        <p className="text-xs text-muted-foreground">
+          Without alt text the image is treated as decorative and hidden from screen readers.
+        </p>
+      )}
+      <div className="flex gap-2">
+        <Button type="button" size="sm" onClick={insert}>
+          Insert image
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => setPicked(null)}>
+          Back
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={close}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function PanelBar({ editor, panel, close }: { editor: Editor; panel: Exclude<Panel, null>; close: () => void }) {
+  if (panel === "image") return <ImagePanel editor={editor} close={close} />;
+  return <TextPanelBar editor={editor} panel={panel} close={close} />;
+}
+
+function TextPanelBar({
+  editor,
+  panel,
+  close,
+}: {
+  editor: Editor;
+  panel: Exclude<Panel, "image" | null>;
+  close: () => void;
+}) {
   const [text, setText] = useState(() =>
     panel === "link" ? ((editor.getAttributes("link").href as string | undefined) ?? "") : "",
   );

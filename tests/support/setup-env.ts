@@ -15,6 +15,7 @@ Object.assign(process.env, {
   CRON_SECRET: "test-cron-secret-0123456789abcdefghijklmnop",
   AUTH_SECRET: "test-auth-secret-0123456789abcdefghijklmnop",
   RATE_LIMIT_STORE: "memory",
+  STORAGE_DRIVER: "mongo",
   LOG_LEVEL: "silent",
 });
 

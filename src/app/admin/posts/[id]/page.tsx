@@ -93,6 +93,7 @@ export default async function EditPostPage({ params }: PageProps<"/admin/posts/[
             categoryId: post.categoryId,
             tagIds: post.tags.map((t) => t.id),
             visibility: post.visibility,
+            featuredMediaId: post.featuredMediaId,
             seo: post.seo,
             source: post.source,
           }}

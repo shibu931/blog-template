@@ -7,6 +7,7 @@ import {
   type PostDocument,
   type TextAlignment,
 } from "./document";
+import { mediaSrcSet, mediaUrl } from "@/lib/media-url";
 import { EmbedFacade } from "./embed-facade";
 import { highlightCode } from "./highlight";
 import { sanitizeHtmlBlock } from "./sanitize";
@@ -103,6 +104,26 @@ export function DocumentContent({ doc }: { doc: PostDocument }) {
               </table>
             </div>
           );
+        case "image": {
+          const { mediaId, alt, caption, width, height } = block.attrs;
+          return (
+            <figure key={i} className="article-figure">
+              {/* eslint-disable-next-line @next/next/no-img-element -- library variants are already resized */}
+              <img
+                src={mediaUrl(mediaId, 960)}
+                srcSet={mediaSrcSet(mediaId)}
+                sizes="(min-width: 768px) 720px, 100vw"
+                alt={alt ?? ""}
+                width={width}
+                height={height}
+                loading="lazy"
+                decoding="async"
+                className="h-auto max-w-full rounded-md"
+              />
+              {caption ? <figcaption className="mt-2 text-sm text-muted-foreground">{caption}</figcaption> : null}
+            </figure>
+          );
+        }
         case "embed":
           return <EmbedFacade key={i} provider={block.attrs.provider} id={block.attrs.id} title={block.attrs.title} />;
         case "htmlBlock": {

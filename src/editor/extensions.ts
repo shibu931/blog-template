@@ -3,6 +3,7 @@ import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table
 import TextAlign from "@tiptap/extension-text-align";
 import { StarterKit } from "@tiptap/starter-kit";
 import { CALLOUT_TONES, CODE_LANGUAGES, type EmbedProvider } from "./document";
+import { mediaUrl } from "@/lib/media-url";
 import { EMBED_LABELS } from "./embed";
 
 /**
@@ -60,6 +61,36 @@ export const Embed = Node.create({
   },
 });
 
+export const LibraryImage = Node.create({
+  name: "image",
+  group: "block",
+  atom: true,
+  draggable: true,
+  addAttributes() {
+    return {
+      mediaId: { default: "" },
+      alt: { default: null },
+      caption: { default: null },
+      width: { default: null },
+      height: { default: null },
+    };
+  },
+  parseHTML: () => [{ tag: "figure[data-media-id]" }],
+  renderHTML: ({ node }) => [
+    "figure",
+    { "data-media-id": String(node.attrs.mediaId), class: "editor-figure" },
+    [
+      "img",
+      {
+        src: mediaUrl(String(node.attrs.mediaId), 960),
+        alt: node.attrs.alt ? String(node.attrs.alt) : "",
+        style: "max-width:100%;height:auto",
+      },
+    ],
+    ...(node.attrs.caption ? [["figcaption", String(node.attrs.caption)]] : []),
+  ],
+});
+
 export const HtmlBlock = Node.create({
   name: "htmlBlock",
   group: "block",
@@ -95,6 +126,7 @@ export function createEditorExtensions() {
     TableCell,
     Callout,
     Embed,
+    LibraryImage,
     HtmlBlock,
   ];
 }

@@ -30,6 +30,7 @@ import type { AutosaveDTO } from "../shared";
 import { ConflictPanel, type LatestPost } from "./conflict-panel";
 import { PostInsights } from "./post-insights";
 import { postFieldsSchema, SOURCE_TYPES, VISIBILITY_LABELS, POST_VISIBILITIES, type PostFieldsInput } from "../schemas";
+import { FeaturedImageField } from "./featured-image-field";
 import { TagPicker, type TagOption } from "./tag-picker";
 
 export interface CategoryOption {
@@ -99,6 +100,7 @@ export function PostForm({
     categoryId: null,
     tagIds: [],
     visibility: "public",
+    featuredMediaId: null,
     seo: { title: "", description: "", canonicalUrl: "", focusKeyword: "", noindex: false },
     source: { type: "original", url: "", attribution: "" },
     ...initial,
@@ -380,6 +382,18 @@ export function PostForm({
                       field.onChange(next.map((t) => t.id));
                     }}
                   />
+                  <FieldError errors={[fieldState.error]} />
+                </Field>
+              )}
+            />
+            <Controller
+              control={form.control}
+              name="featuredMediaId"
+              render={({ field, fieldState }) => (
+                <Field>
+                  <FieldLabel>Cover image</FieldLabel>
+                  <FeaturedImageField value={field.value ?? null} onChange={field.onChange} />
+                  <FieldDescription>Shown on cards and at the top of the article.</FieldDescription>
                   <FieldError errors={[fieldState.error]} />
                 </Field>
               )}

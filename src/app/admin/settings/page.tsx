@@ -4,13 +4,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { getSettings } from "@/modules/settings";
 import { requireAdminPage } from "../_lib/guard";
 import { AuthSettingsForm } from "./auth-settings-form";
+import { CommentSettingsForm } from "./comment-settings-form";
 import { WorkflowSettingsForm } from "./workflow-settings-form";
 
 export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   await requireAdminPage("settings.site");
-  const [auth, workflow] = await Promise.all([getSettings("auth"), getSettings("workflow")]);
+  const [auth, workflow, comments] = await Promise.all([
+    getSettings("auth"),
+    getSettings("workflow"),
+    getSettings("comments"),
+  ]);
 
   return (
     <>
@@ -32,6 +37,19 @@ export default async function SettingsPage() {
           </CardHeader>
           <CardContent>
             <WorkflowSettingsForm requireReview={workflow.requireReview} publishOnApprove={workflow.publishOnApprove} />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle as="h2">Comments</CardTitle>
+            <CardDescription>Whether readers can comment and what gets reviewed first.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <CommentSettingsForm
+              enabled={comments.enabled}
+              moderation={comments.moderation}
+              maxLinks={comments.maxLinks}
+            />
           </CardContent>
         </Card>
       </div>

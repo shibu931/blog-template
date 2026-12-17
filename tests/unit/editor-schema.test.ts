@@ -127,6 +127,22 @@ describe("editor schema ↔ validator", () => {
     expect(bad({ type: "table", content: [] })).toBe(false);
   });
 
+  it("accepts library images and rejects anything else shaped like an image", () => {
+    const id = "a".repeat(24);
+    const doc = {
+      type: "doc",
+      content: [{ type: "image", attrs: { mediaId: id, alt: "Alt", width: 800, height: 600 } }],
+    };
+    expect(postDocumentSchema.safeParse(doc).success).toBe(true);
+    expect(() => PmNode.fromJSON(schema, doc as JSONContent).check()).not.toThrow();
+    expect(deriveContent(doc as never).mediaIds).toEqual([id]);
+    const bad = (attrs: object) =>
+      postDocumentSchema.safeParse({ type: "doc", content: [{ type: "image", attrs }] }).success;
+    expect(bad({ mediaId: "../../etc/passwd" })).toBe(false);
+    expect(bad({ mediaId: id, src: "https://evil.example/x.png" })).toBe(false);
+    expect(bad({ mediaId: id, width: 0 })).toBe(false);
+  });
+
   it("derives the same fields from every node type", () => {
     const d = deriveContent(FULL);
     expect(d.toc).toEqual([{ id: "intro", level: 2, text: "Intro" }]);

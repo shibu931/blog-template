@@ -145,6 +145,16 @@ describe("autosave", () => {
     expect(view.revisionCount).toBe(1);
   });
 
+  it("ignores an autosave that was in flight when the post was saved", async () => {
+    const author = await writer();
+    const { id } = await createPost(author, { title: "Draft", doc: doc(p("saved")) });
+    const current = await getPostForEditor(author, id);
+    await saveWith(author, id, { doc: doc(p("newer")), baseVersion: current.version });
+    // An autosave started from the old version arrives after the save.
+    await saveAutosave(author, input(id, current.version, "late"));
+    expect(await getAutosave(author, id)).toBeNull();
+  });
+
   it("is flagged stale once the post moves on, and cleared by a clear", async () => {
     const author = await writer();
     const { id } = await createPost(author, { title: "Draft", doc: doc(p("saved")) });

@@ -15,6 +15,10 @@ import { Themes } from "@/modules/themes";
 import { Users } from "@/modules/users";
 import { Jobs } from "@/server/jobs/model";
 import { RateLimits } from "@/server/rate-limit";
+import { StorageBlobs } from "@/server/storage/mongo-model";
+import { Media } from "@/modules/media";
+import { Reactions } from "@/modules/reactions";
+import { Comments } from "@/modules/comments";
 
 /**
  * Every model accessor in the application. Used by `npm run db:sync-indexes` (and tests)
@@ -42,4 +46,8 @@ export const ALL_MODELS = [
   PostAutosaves,
   Follows,
   Themes,
+  StorageBlobs,
+  Media,
+  Reactions,
+  Comments,
 ] as const;
