@@ -99,8 +99,10 @@ export async function saveSource(actor: Actor, input: SourceInput, id?: string):
     data.tagSelector,
   ].filter(Boolean);
   const bad = selectors.find((s) => !isValidSelector(s));
-  if (bad)
-    throw errors.validation(`"${bad}" is not a valid CSS selector.`, { selectors: [`Invalid selector: ${bad}`] });
+  if (bad) {
+    const message = `"${bad}" is not a valid CSS selector.`;
+    throw errors.validation(message, { selectors: [message] });
+  }
   if (id && !oid(id)) throw errors.notFound("Source not found.");
 
   return withTransaction(async (session) => {

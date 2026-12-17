@@ -28,3 +28,11 @@ export const E2E_MODERATOR = {
   email: "e2e-mod@example.com",
   password: PASSWORD,
 };
+
+/** A regular Admin (not Super Admin), for Super Admin-only checks. Test-only. */
+export const E2E_REGULAR_ADMIN = {
+  name: "Rae Admin",
+  username: "e2eregadmin",
+  email: "e2e-regadmin@example.com",
+  password: PASSWORD,
+};

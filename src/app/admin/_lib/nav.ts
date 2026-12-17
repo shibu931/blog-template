@@ -22,6 +22,7 @@ export type NavIcon =
   | "analytics"
   | "seo"
   | "redirects"
+  | "importer"
   | "theme";
 
 export interface NavItem {
@@ -104,6 +105,14 @@ export const ADMIN_NAV: NavGroup[] = [
         keywords: ["images", "uploads", "library"],
       },
       { title: "Tags", href: "/admin/tags", icon: "tags", anyOf: ["tag.manage"], keywords: ["labels", "taxonomy"] },
+      {
+        title: "Story Importer",
+        href: "/admin/importer",
+        icon: "importer",
+        // Super Admin only: no other role holds importer.manage.
+        anyOf: ["importer.manage"],
+        keywords: ["import", "wayback", "archive", "scrape"],
+      },
     ],
   },
   {
@@ -181,10 +190,23 @@ export function visibleNav(permissions: ReadonlySet<Permission>, nav: NavGroup[]
 }
 
 /** Sub-pages that are not in the navigation but have a fixed name. */
-const SUBPAGE_TITLES: Record<string, string> = { new: "New", revisions: "Revisions" };
+const SUBPAGE_TITLES: Record<string, string> = {
+  new: "New",
+  revisions: "Revisions",
+  history: "Import history",
+  sources: "Source profiles",
+  compare: "Compare",
+};
 
-/** Title for a path segment, for breadcrumbs. Unknown segments (ids) get null. */
+const listed = (groups: NavGroup[], href: string) => groups.some((g) => g.items.some((i) => i.href === href));
+
+/**
+ * Title for a path segment, for breadcrumbs. Unknown segments (ids) get null. With the
+ * viewer's filtered `nav`, nothing below a section they cannot see is named either.
+ */
 export function segmentTitle(href: string, nav: NavGroup[] = ADMIN_NAV): string | null {
+  const section = href.split("/").slice(0, 3).join("/");
+  if (listed(ADMIN_NAV, section) && !listed(nav, section)) return null;
   for (const group of nav) for (const item of group.items) if (item.href === href) return item.title;
   const last = href.slice(href.lastIndexOf("/") + 1);
   return SUBPAGE_TITLES[last] ?? null;

@@ -11,15 +11,19 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
-import { segmentTitle } from "../_lib/nav";
+import { segmentTitle, type NavGroup } from "../_lib/nav";
 
-/** Breadcrumbs from the URL. Segments that are not nav pages (ids) show as "Details". */
-export function AdminBreadcrumbs() {
+/**
+ * Breadcrumbs from the URL. Segments that are not nav pages (ids) show as "Details". Only the
+ * viewer's own navigation names pages: a section they cannot open is not named (its 404 page
+ * must not reveal what lives there).
+ */
+export function AdminBreadcrumbs({ nav }: { nav: NavGroup[] }) {
   const pathname = usePathname();
   const segments = pathname.split("/").filter(Boolean);
   const crumbs = segments.map((_, i) => {
     const href = `/${segments.slice(0, i + 1).join("/")}`;
-    return { href, title: segmentTitle(href) ?? (i === 0 ? "Dashboard" : "Details") };
+    return { href, title: segmentTitle(href, nav) ?? (i === 0 ? "Dashboard" : "Details") };
   });
   if (crumbs[0]) crumbs[0].title = "Dashboard";
 

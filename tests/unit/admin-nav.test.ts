@@ -9,7 +9,9 @@ describe("admin navigation", () => {
   it("is filtered by permission per role", () => {
     const all = ADMIN_NAV.flatMap((g) => g.items.map((i) => i.href));
     expect(hrefsFor("super_admin")).toEqual(all);
-    expect(hrefsFor("admin")).toEqual(all);
+    // The Story Importer is the only item an Admin does not get (Super Admin only).
+    expect(hrefsFor("admin")).toEqual(all.filter((h) => h !== "/admin/importer"));
+    expect(all).toContain("/admin/importer");
     expect(hrefsFor("moderator")).toEqual([
       "/admin",
       "/admin/notifications",
@@ -38,5 +40,14 @@ describe("admin navigation", () => {
     expect(segmentTitle("/admin/posts")).toBe("Posts");
     expect(segmentTitle("/admin/posts/new")).toBe("New");
     expect(segmentTitle("/admin/posts/0123/revisions")).toBe("Revisions");
+  });
+
+  it("does not name sections the viewer cannot open", () => {
+    const adminNav = visibleNav(new Set(SYSTEM_ROLES.admin.permissions));
+    expect(segmentTitle("/admin/importer", adminNav)).toBeNull();
+    expect(segmentTitle("/admin/importer/history", adminNav)).toBeNull();
+    const superNav = visibleNav(new Set(SYSTEM_ROLES.super_admin.permissions));
+    expect(segmentTitle("/admin/importer", superNav)).toBe("Story Importer");
+    expect(segmentTitle("/admin/importer/history", superNav)).toBe("Import history");
   });
 });

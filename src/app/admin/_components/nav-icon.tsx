@@ -1,6 +1,7 @@
 import {
   BarChart3,
   CornerUpRight,
+  FileDown,
   SearchCheck,
   Bell,
   MessagesSquare,
@@ -37,6 +38,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   analytics: BarChart3,
   seo: SearchCheck,
   redirects: CornerUpRight,
+  importer: FileDown,
   theme: Palette,
 };
 

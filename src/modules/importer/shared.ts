@@ -192,3 +192,39 @@ export interface ImportDTO {
   createdAt: string;
   updatedAt: string;
 }
+
+/** Wayback address for another part of a story, at the same capture time (the archive may offer a nearby one instead). */
+export function waybackAddress(originalUrl: string, timestamp: string): string {
+  return `https://web.archive.org/web/${timestamp}/${originalUrl}`;
+}
+
+export const STATUS_LABELS: Record<ImportStatus, string> = {
+  extracted: "Ready for review",
+  drafted: "Draft created",
+  needs_choice: "Needs your choice",
+  failed: "Failed",
+};
+
+export const METHOD_LABELS: Record<ExtractionMethod, string> = {
+  profile: "Source profile selectors",
+  readability: "Readability",
+  structured: "Structured data",
+  generic: "Generic text detection",
+  manual: "Pasted manually",
+};
+
+export const MODE_LABELS: Record<ExtractionMode, string> = {
+  auto: "Automatic (recommended)",
+  profile: "Source profile selectors only",
+  readability: "Readability only",
+  generic: "Generic text detection only",
+};
+
+export const DUPLICATE_LABELS: Record<DuplicateFinding["level"], string> = {
+  url: "Same address imported before",
+  exact: "Identical text",
+  normalized: "Same text (formatting differs)",
+  near: "Nearly the same text",
+  title: "Very similar title",
+  paragraph: "Shares long paragraphs",
+};
