@@ -52,7 +52,7 @@ describe("permission catalog and system roles", () => {
  * permission level and again by integration tests at the service level.
  */
 const MATRIX: Record<keyof typeof SYSTEM_ROLES, { has: Permission[]; lacks: Permission[] }> = {
-  super_admin: { has: ["settings.system", "role.manage", "admin.manage", "audit.read"], lacks: [] },
+  super_admin: { has: ["settings.system", "role.manage", "admin.manage", "audit.read", "importer.manage"], lacks: [] },
   admin: {
     has: [
       "user.manage",
@@ -62,7 +62,7 @@ const MATRIX: Record<keyof typeof SYSTEM_ROLES, { has: Permission[]; lacks: Perm
       "analytics.site",
       "moderation.rules.manage",
     ],
-    lacks: ["settings.system", "role.manage", "admin.manage"],
+    lacks: ["settings.system", "role.manage", "admin.manage", "importer.manage"],
   },
   moderator: {
     has: ["dashboard.access", "post.review", "moderation.decide", "comment.moderate", "post.read.any"],

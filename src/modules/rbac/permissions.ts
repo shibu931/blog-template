@@ -71,6 +71,7 @@ export const PERMISSIONS = {
   "settings.system": { group: "Site", label: "Manage system settings" },
   "audit.read": { group: "Site", label: "Read audit logs" },
   "transaction.manage": { group: "Site", label: "Manage transactions (optional module)" },
+  "importer.manage": { group: "Site", label: "Import stories from archived or authorized sites" },
 } as const satisfies Record<string, { group: string; label: string }>;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -78,7 +79,12 @@ export type Permission = keyof typeof PERMISSIONS;
 export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
 
 /** Permissions only a Super Admin may hold or grant. */
-export const SUPER_ADMIN_ONLY: readonly Permission[] = ["settings.system", "role.manage", "admin.manage"];
+export const SUPER_ADMIN_ONLY: readonly Permission[] = [
+  "settings.system",
+  "role.manage",
+  "admin.manage",
+  "importer.manage",
+];
 
 export function isPermission(value: string): value is Permission {
   return Object.hasOwn(PERMISSIONS, value);

@@ -1,0 +1,194 @@
+import { z } from "zod";
+
+/** Client-safe importer types and schemas (Story Importer, Super Admin only). */
+
+export const RIGHTS_STATUSES = [
+  "unverified",
+  "permission_verified",
+  "licensed",
+  "public_domain_verified",
+  "disputed",
+  "rejected",
+] as const;
+export type RightsStatus = (typeof RIGHTS_STATUSES)[number];
+
+export const RIGHTS_LABELS: Record<RightsStatus, string> = {
+  unverified: "Unverified",
+  permission_verified: "Permission verified",
+  licensed: "Licensed",
+  public_domain_verified: "Public domain verified",
+  disputed: "Disputed",
+  rejected: "Rejected",
+};
+
+/** Rights statuses that allow publishing an imported story. */
+export const PUBLISHABLE_RIGHTS: readonly RightsStatus[] = [
+  "permission_verified",
+  "licensed",
+  "public_domain_verified",
+];
+
+export const IMPORT_STATUSES = [
+  /** Content extracted and ready for review. */
+  "extracted",
+  /** A draft post was created from it. */
+  "drafted",
+  /** The archive served a different snapshot or redirect; the Super Admin must choose. */
+  "needs_choice",
+  /** Retrieval or extraction failed (see error). */
+  "failed",
+] as const;
+export type ImportStatus = (typeof IMPORT_STATUSES)[number];
+
+export const EXTRACTION_MODES = ["auto", "profile", "readability", "generic"] as const;
+export type ExtractionMode = (typeof EXTRACTION_MODES)[number];
+
+export const EXTRACTION_METHODS = ["profile", "readability", "structured", "generic", "manual"] as const;
+export type ExtractionMethod = (typeof EXTRACTION_METHODS)[number];
+
+export const PAGE_KINDS = ["story", "empty", "redirect", "for_sale", "ad_only", "archive_error", "not_html"] as const;
+export type PageKind = (typeof PAGE_KINDS)[number];
+
+const httpUrl = z
+  .string()
+  .trim()
+  .min(1, "Enter a web address.")
+  .max(2048, "That address is too long.")
+  .refine((v) => /^https?:\/\//i.test(v), "Use an http:// or https:// address.");
+
+export const importOptionsSchema = z.object({
+  mode: z.enum(EXTRACTION_MODES).default("auto"),
+  /** Source profile to use; empty = automatic (by host). */
+  sourceId: z
+    .string()
+    .regex(/^[a-f0-9]{24}$/)
+    .nullable()
+    .default(null),
+  extractMetadata: z.boolean().default(true),
+  detectDuplicates: z.boolean().default(true),
+  detectMultipart: z.boolean().default(true),
+  integrityChecks: z.boolean().default(true),
+});
+export type ImportOptions = z.infer<typeof importOptionsSchema>;
+
+export const runImportSchema = z.object({
+  url: httpUrl,
+  options: importOptionsSchema.default(importOptionsSchema.parse({})),
+  /** Re-download even if a recent copy of this exact snapshot is cached. */
+  refresh: z.boolean().default(false),
+});
+export type RunImportInput = z.input<typeof runImportSchema>;
+
+export const detectSourceSchema = z.object({ url: httpUrl });
+
+const domainSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, "Enter a domain such as example.com.");
+
+const selectorList = z.array(z.string().trim().min(1).max(200)).max(20).default([]);
+
+export const sourceSchema = z.object({
+  name: z.string().trim().min(1, "Enter a name.").max(80),
+  /** The original site's domain; covers subdomains. Archived copies of it use the same profile. */
+  domain: domainSchema,
+  /** Allow fetching the live site directly (only when the owner authorized it). */
+  allowLive: z.boolean().default(false),
+  contentSelectors: selectorList,
+  removeSelectors: selectorList,
+  titleSelector: z.string().trim().max(200).default(""),
+  authorSelector: z.string().trim().max(200).default(""),
+  dateSelector: z.string().trim().max(200).default(""),
+  categorySelector: z.string().trim().max(200).default(""),
+  tagSelector: z.string().trim().max(200).default(""),
+  rightsHolder: z.string().trim().max(200).default(""),
+  permissionReference: z.string().trim().max(500).default(""),
+  permissionScope: z.string().trim().max(500).default(""),
+  notes: z.string().trim().max(2000).default(""),
+});
+export type SourceInput = z.input<typeof sourceSchema>;
+export type SourceValues = z.output<typeof sourceSchema>;
+
+export interface SourceDTO extends SourceValues {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DetectedSource {
+  kind: "wayback" | "live";
+  /** The URL that will be fetched. */
+  fetchUrl: string;
+  /** The page's address on the original site. */
+  originalUrl: string;
+  originalHost: string;
+  /** Wayback only. */
+  snapshotTimestamp: string | null;
+  snapshotUrl: string | null;
+  /** Matching source profile, when there is one. */
+  sourceId: string | null;
+  sourceName: string | null;
+}
+
+export interface ExtractedMetadata {
+  title: string | null;
+  subtitle: string | null;
+  author: string | null;
+  category: string | null;
+  subcategory: string | null;
+  tags: string[];
+  publishedAt: string | null;
+  description: string | null;
+  seriesTitle: string | null;
+  partNumber: number | null;
+  previousUrl: string | null;
+  nextUrl: string | null;
+  relatedUrls: string[];
+}
+
+export interface IntegrityWarning {
+  code: string;
+  message: string;
+}
+
+export interface DuplicateFinding {
+  level: "url" | "exact" | "normalized" | "near" | "title" | "paragraph";
+  postId: string | null;
+  importId: string | null;
+  title: string;
+  similarity: number;
+}
+
+export interface ImportDTO {
+  id: string;
+  status: ImportStatus;
+  submittedUrl: string;
+  source: DetectedSource | null;
+  finalUrl: string | null;
+  httpStatus: number | null;
+  pageKind: PageKind | null;
+  method: ExtractionMethod | null;
+  confidence: number;
+  metadata: ExtractedMetadata | null;
+  stats: { words: number; paragraphs: number; readingTimeMin: number };
+  warnings: IntegrityWarning[];
+  duplicates: DuplicateFinding[];
+  /** Other snapshots the Super Admin may pick instead (never chosen automatically). */
+  alternatives: { url: string; timestamp: string }[];
+  options: ImportOptions;
+  error: string | null;
+  postId: string | null;
+  rights: {
+    status: RightsStatus;
+    holder: string;
+    reference: string;
+    scope: string;
+    verifiedAt: string | null;
+  };
+  fromCache: boolean;
+  attempts: number;
+  importedBy: string;
+  createdAt: string;
+  updatedAt: string;
+}

@@ -1,0 +1,695 @@
+import "server-only";
+import { gunzipSync, gzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
+import { Types } from "mongoose";
+import { deriveContent, type PostDocument } from "@/editor/document";
+import { prepareDocument } from "@/editor/validate";
+import { recordAudit } from "@/modules/audit";
+import { findDuplicates, fingerprint } from "@/modules/moderation";
+import { listPostsForComparison } from "@/modules/posts";
+import { can, type Actor } from "@/modules/rbac";
+import { getSettings } from "@/modules/settings";
+import { withTransaction } from "@/server/db/transaction";
+import { errors, isAppError, zodFieldErrors } from "@/server/errors";
+import { storage } from "@/server/storage";
+import { liveAdapter } from "./adapters/live";
+import type { RetrievalOutcome, SourceAdapter } from "./adapters/types";
+import { waybackAdapter } from "./adapters/wayback";
+import { blocksToDocument, blocksToText } from "./extract/blocks";
+import { isValidSelector } from "./extract/dom";
+import { extractStory, type ExtractResult } from "./extract/pipeline";
+import { ImportRecords, ImportSources } from "./model";
+import {
+  runImportSchema,
+  sourceSchema,
+  type DetectedSource,
+  type DuplicateFinding,
+  type ImportDTO,
+  type ImportOptions,
+  type ImportStatus,
+  type RunImportInput,
+  type SourceDTO,
+  type SourceInput,
+} from "./shared";
+import { checkUrlShape, hostMatches, normalizeSourceUrl, parseWayback, URL_PROBLEM_MESSAGES } from "./url";
+
+/**
+ * Story Importer service. Every exported function checks `importer.manage` (Super Admin
+ * only) itself, so no caller can skip it. Importing never creates or changes a post: the
+ * result is an import record for review; a draft is created only by an explicit later step.
+ */
+
+const CACHE_MS = 24 * 3_600_000;
+
+function guard(actor: Actor): void {
+  if (!can(actor, "importer.manage")) throw errors.forbidden();
+}
+
+const oid = (id: string) => (Types.ObjectId.isValid(id) ? new Types.ObjectId(id) : null);
+const sha256 = (s: string | Uint8Array) => createHash("sha256").update(s).digest("hex");
+const rawKey = (id: string, name: "raw.html.gz" | "extracted.json") => `importer/${id}/${name}`;
+
+// ---------- sources ----------
+
+type SourceDoc = {
+  _id: Types.ObjectId;
+  createdAt: Date;
+  updatedAt: Date;
+} & Omit<SourceDTO, "id" | "createdAt" | "updatedAt">;
+
+const sourceToDTO = (d: SourceDoc): SourceDTO => ({
+  id: d._id.toString(),
+  name: d.name,
+  domain: d.domain,
+  allowLive: d.allowLive,
+  contentSelectors: d.contentSelectors,
+  removeSelectors: d.removeSelectors,
+  titleSelector: d.titleSelector,
+  authorSelector: d.authorSelector,
+  dateSelector: d.dateSelector,
+  categorySelector: d.categorySelector,
+  tagSelector: d.tagSelector,
+  rightsHolder: d.rightsHolder,
+  permissionReference: d.permissionReference,
+  permissionScope: d.permissionScope,
+  notes: d.notes,
+  createdAt: d.createdAt.toISOString(),
+  updatedAt: d.updatedAt.toISOString(),
+});
+
+export async function listSources(actor: Actor): Promise<SourceDTO[]> {
+  guard(actor);
+  const docs = await ImportSources().find().sort({ name: 1 }).lean<SourceDoc[]>();
+  return docs.map(sourceToDTO);
+}
+
+export async function saveSource(actor: Actor, input: SourceInput, id?: string): Promise<SourceDTO> {
+  guard(actor);
+  const parsed = sourceSchema.safeParse(input);
+  if (!parsed.success)
+    throw errors.validation(parsed.error.issues[0]?.message ?? "Invalid input.", zodFieldErrors(parsed.error));
+  const data = parsed.data;
+  const selectors = [
+    ...data.contentSelectors,
+    ...data.removeSelectors,
+    data.titleSelector,
+    data.authorSelector,
+    data.dateSelector,
+    data.categorySelector,
+    data.tagSelector,
+  ].filter(Boolean);
+  const bad = selectors.find((s) => !isValidSelector(s));
+  if (bad)
+    throw errors.validation(`"${bad}" is not a valid CSS selector.`, { selectors: [`Invalid selector: ${bad}`] });
+  if (id && !oid(id)) throw errors.notFound("Source not found.");
+
+  return withTransaction(async (session) => {
+    const clash = await ImportSources().findOne(
+      { domain: data.domain, ...(id ? { _id: { $ne: id } } : {}) },
+      { _id: 1 },
+      { session },
+    );
+    if (clash) throw errors.conflict("A source for that domain already exists.");
+    let doc: SourceDoc | null;
+    if (id) {
+      doc = await ImportSources()
+        .findOneAndUpdate({ _id: id }, { $set: data }, { returnDocument: "after", session })
+        .lean<SourceDoc>();
+      if (!doc) throw errors.notFound("Source not found.");
+    } else {
+      const [created] = await ImportSources().create([{ ...data, createdBy: actor.userId }], { session });
+      doc = created!.toObject() as SourceDoc;
+    }
+    await recordAudit(
+      {
+        actor,
+        action: id ? "importer.source.update" : "importer.source.create",
+        targetType: "importSource",
+        targetId: doc._id.toString(),
+        meta: { domain: data.domain, allowLive: data.allowLive },
+      },
+      session,
+    );
+    return sourceToDTO(doc);
+  });
+}
+
+export async function deleteSource(actor: Actor, id: string): Promise<void> {
+  guard(actor);
+  if (!oid(id)) throw errors.notFound("Source not found.");
+  await withTransaction(async (session) => {
+    const doc = await ImportSources().findOneAndDelete({ _id: id }, { session }).lean<SourceDoc>();
+    if (!doc) throw errors.notFound("Source not found.");
+    await recordAudit(
+      {
+        actor,
+        action: "importer.source.delete",
+        targetType: "importSource",
+        targetId: id,
+        meta: { domain: doc.domain },
+      },
+      session,
+    );
+  });
+}
+
+async function sourceForHost(host: string): Promise<SourceDoc | null> {
+  const all = await ImportSources().find().lean<SourceDoc[]>();
+  // Most specific domain wins (blog.example.com over example.com).
+  return all.filter((s) => hostMatches(host, s.domain)).sort((a, b) => b.domain.length - a.domain.length)[0] ?? null;
+}
+
+// ---------- detection ----------
+
+/** Validates the address and says how it would be fetched. Throws a validation error with a readable reason. */
+export async function detectSource(actor: Actor, url: string): Promise<DetectedSource> {
+  guard(actor);
+  return detect(url);
+}
+
+async function detect(url: string): Promise<DetectedSource> {
+  const problem = checkUrlShape(url);
+  if (problem) throw errors.validation(URL_PROBLEM_MESSAGES[problem], { url: [URL_PROBLEM_MESSAGES[problem]] });
+  const wayback = parseWayback(url);
+  if (wayback) {
+    const host = new URL(wayback.originalUrl).hostname.toLowerCase();
+    const src = await sourceForHost(host);
+    return {
+      kind: "wayback",
+      fetchUrl: wayback.rawUrl,
+      originalUrl: wayback.originalUrl,
+      originalHost: host,
+      snapshotTimestamp: wayback.timestamp,
+      snapshotUrl: wayback.snapshotUrl,
+      sourceId: src?._id.toString() ?? null,
+      sourceName: src?.name ?? null,
+    };
+  }
+  const parsed = new URL(url.trim());
+  const host = parsed.hostname.toLowerCase();
+  const src = await sourceForHost(host);
+  if (!src || !src.allowLive) {
+    const msg = src
+      ? `Live fetching is not enabled for ${src.domain}. Use a Wayback Machine snapshot, or allow live fetching in the source profile if the owner authorized it.`
+      : `${host} is not an authorized source. Use a Wayback Machine snapshot address, or add the site as a source profile with live fetching allowed.`;
+    throw errors.validation(msg, { url: [msg] });
+  }
+  parsed.hash = "";
+  return {
+    kind: "live",
+    fetchUrl: parsed.toString(),
+    originalUrl: parsed.toString(),
+    originalHost: host,
+    snapshotTimestamp: null,
+    snapshotUrl: null,
+    sourceId: src._id.toString(),
+    sourceName: src.name,
+  };
+}
+
+// ---------- adapters (overridable in tests) ----------
+
+let adapterFactory: (source: DetectedSource, profile: SourceDoc | null) => SourceAdapter = (source, profile) =>
+  source.kind === "wayback" ? waybackAdapter() : liveAdapter(profile!.domain);
+
+/** Tests only: replace network retrieval. */
+export function setAdapterFactoryForTests(factory: typeof adapterFactory | null): void {
+  adapterFactory =
+    factory ?? ((source, profile) => (source.kind === "wayback" ? waybackAdapter() : liveAdapter(profile!.domain)));
+}
+
+// ---------- duplicates ----------
+
+async function findImportDuplicates(
+  selfId: Types.ObjectId,
+  title: string,
+  text: string,
+  normalizedUrl: string | null,
+): Promise<DuplicateFinding[]> {
+  const findings: DuplicateFinding[] = [];
+  const seen = new Set<string>();
+  const push = (f: DuplicateFinding) => {
+    const key = `${f.level}:${f.postId ?? ""}:${f.importId ?? ""}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      findings.push(f);
+    }
+  };
+
+  if (normalizedUrl) {
+    const earlier = await ImportRecords()
+      .find({ _id: { $ne: selfId }, normalizedUrl, status: { $in: ["extracted", "drafted"] } })
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .lean<{ _id: Types.ObjectId; postId: Types.ObjectId | null; metadata: { title?: string | null } | null }[]>();
+    for (const e of earlier)
+      push({
+        level: "url",
+        importId: e._id.toString(),
+        postId: e.postId?.toString() ?? null,
+        title: e.metadata?.title ?? "",
+        similarity: 1,
+      });
+  }
+
+  const textHash = sha256(text);
+  const sameText = await ImportRecords()
+    .find({ _id: { $ne: selfId }, textHash, status: { $in: ["extracted", "drafted"] } })
+    .limit(5)
+    .lean<{ _id: Types.ObjectId; postId: Types.ObjectId | null; metadata: { title?: string | null } | null }[]>();
+  for (const e of sameText)
+    push({
+      level: "exact",
+      importId: e._id.toString(),
+      postId: e.postId?.toString() ?? null,
+      title: e.metadata?.title ?? "",
+      similarity: 1,
+    });
+
+  // Against every post in the CMS (drafts included), with the moderation fingerprints.
+  const settings = await getSettings("moderation");
+  const matches = await findDuplicates(
+    new Types.ObjectId().toString(),
+    title,
+    text,
+    fingerprint(title, text),
+    settings,
+  );
+  const posts = new Map(
+    (await listPostsForComparison([...new Set(matches.map((m) => m.subjectId))])).map((p) => [p.id, p]),
+  );
+  for (const m of matches) {
+    const p = posts.get(m.subjectId);
+    if (!p) continue;
+    push({
+      level: m.level,
+      postId: p.id,
+      importId: null,
+      title: p.title,
+      similarity: Math.round(m.similarity * 100) / 100,
+    });
+  }
+  return findings.sort((a, b) => b.similarity - a.similarity).slice(0, 20);
+}
+
+// ---------- import ----------
+
+type ImportDoc = {
+  _id: Types.ObjectId;
+  submittedUrl: string;
+  normalizedUrl: string | null;
+  source: (Omit<DetectedSource, "sourceId"> & { sourceId: Types.ObjectId | null }) | null;
+  status: ImportStatus;
+  finalUrl: string | null;
+  httpStatus: number | null;
+  pageKind: ImportDTO["pageKind"];
+  method: ImportDTO["method"];
+  confidence: number;
+  metadata: ImportDTO["metadata"];
+  stats: ImportDTO["stats"];
+  warnings: ImportDTO["warnings"];
+  duplicates: {
+    level: DuplicateFinding["level"];
+    postId: Types.ObjectId | null;
+    importId: Types.ObjectId | null;
+    title: string;
+    similarity: number;
+  }[];
+  alternatives: ImportDTO["alternatives"];
+  options: ImportOptions;
+  error: string | null;
+  errorCode: string | null;
+  htmlHash: string | null;
+  textHash: string | null;
+  fetchedAt: Date | null;
+  hasRaw: boolean;
+  postId: Types.ObjectId | null;
+  rights: {
+    status: ImportDTO["rights"]["status"];
+    holder: string;
+    reference: string;
+    scope: string;
+    verifiedAt: Date | null;
+  };
+  attempts: number;
+  importedBy: Types.ObjectId;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+function toDTO(d: ImportDoc, fromCache = false): ImportDTO {
+  return {
+    id: d._id.toString(),
+    status: d.status,
+    submittedUrl: d.submittedUrl,
+    source: d.source ? { ...d.source, sourceId: d.source.sourceId?.toString() ?? null } : null,
+    finalUrl: d.finalUrl,
+    httpStatus: d.httpStatus,
+    pageKind: d.pageKind,
+    method: d.method,
+    confidence: d.confidence,
+    metadata: d.metadata,
+    stats: d.stats,
+    warnings: d.warnings,
+    duplicates: d.duplicates.map((x) => ({
+      ...x,
+      postId: x.postId?.toString() ?? null,
+      importId: x.importId?.toString() ?? null,
+    })),
+    alternatives: d.alternatives,
+    options: d.options,
+    error: d.error,
+    postId: d.postId?.toString() ?? null,
+    rights: {
+      status: d.rights.status,
+      holder: d.rights.holder,
+      reference: d.rights.reference,
+      scope: d.rights.scope,
+      verifiedAt: d.rights.verifiedAt?.toISOString() ?? null,
+    },
+    fromCache,
+    attempts: d.attempts,
+    importedBy: d.importedBy.toString(),
+    createdAt: d.createdAt.toISOString(),
+    updatedAt: d.updatedAt.toISOString(),
+  };
+}
+
+/** A recent, successful retrieval of exactly this snapshot/page, reused instead of fetching again. */
+async function cachedHtml(fetchUrl: string): Promise<{ html: string; record: ImportDoc } | null> {
+  const record = await ImportRecords()
+    .findOne({
+      "source.fetchUrl": fetchUrl,
+      hasRaw: true,
+      httpStatus: { $lt: 400 },
+      fetchedAt: { $gte: new Date(Date.now() - CACHE_MS) },
+    })
+    .sort({ fetchedAt: -1 })
+    .lean<ImportDoc>();
+  if (!record) return null;
+  const bytes = await storage().get(rawKey(record._id.toString(), "raw.html.gz"));
+  if (!bytes) return null;
+  return { html: gunzipSync(bytes).toString("utf8"), record };
+}
+
+/**
+ * Fetches (or reuses a cached copy of) one explicitly submitted address, extracts the story
+ * and records the result. Never follows links to other parts, never picks another snapshot,
+ * never creates a post.
+ */
+export async function runImport(actor: Actor, raw: RunImportInput, retryOf?: string): Promise<ImportDTO> {
+  guard(actor);
+  const parsed = runImportSchema.safeParse(raw);
+  if (!parsed.success)
+    throw errors.validation(parsed.error.issues[0]?.message ?? "Invalid input.", zodFieldErrors(parsed.error));
+  const input = parsed.data;
+  const source = await detect(input.url);
+  const profile = source.sourceId ? await ImportSources().findById(source.sourceId).lean<SourceDoc>() : null;
+  const id = retryOf ? oid(retryOf) : new Types.ObjectId();
+  if (!id) throw errors.notFound("Import not found.");
+  const normalizedUrl = normalizeSourceUrl(source.originalUrl);
+
+  let html: string | null = null;
+  let retrieval: RetrievalOutcome | null = null;
+  let fromCache = false;
+  let fetchedAt = new Date();
+  if (!input.refresh) {
+    const cached = await cachedHtml(source.fetchUrl);
+    if (cached) {
+      html = cached.html;
+      fromCache = true;
+      fetchedAt = cached.record.fetchedAt ?? fetchedAt;
+      retrieval = {
+        ok: true,
+        retrieval: {
+          html,
+          httpStatus: cached.record.httpStatus ?? 200,
+          finalUrl: cached.record.finalUrl ?? source.fetchUrl,
+          chain: [],
+          bytes: html.length,
+        },
+      };
+    }
+  }
+  if (!retrieval) retrieval = await adapterFactory(source, profile).retrieve(source);
+
+  const base = {
+    submittedUrl: input.url,
+    normalizedUrl,
+    source: { ...source, sourceId: profile?._id ?? null },
+    options: input.options,
+    importedBy: actor.userId,
+    rights: {
+      status: "unverified" as const,
+      holder: profile?.rightsHolder ?? "",
+      reference: profile?.permissionReference ?? "",
+      scope: profile?.permissionScope ?? "",
+      verifiedBy: null,
+      verifiedAt: null,
+    },
+  };
+
+  if (!retrieval.ok) {
+    const p = retrieval.problem;
+    const status: ImportStatus = p.alternatives.length > 0 ? "needs_choice" : "failed";
+    const doc = await persist(id, !!retryOf, {
+      ...base,
+      status,
+      pageKind: p.pageKind ?? null,
+      error: p.message,
+      errorCode: p.code,
+      alternatives: p.alternatives,
+      hasRaw: false,
+    });
+    await recordAudit({
+      actor,
+      action: "importer.run",
+      targetType: "importRecord",
+      targetId: id.toString(),
+      meta: { status, code: p.code, host: source.originalHost },
+    });
+    return toDTO(doc);
+  }
+
+  const r = retrieval.retrieval;
+  html = r.html;
+  const extracted = extractStory({
+    html,
+    httpStatus: r.httpStatus,
+    originalUrl: source.originalUrl,
+    mode: input.options.mode,
+    profile: profile ?? undefined,
+    extractMetadata: input.options.extractMetadata,
+    detectMultipart: input.options.detectMultipart,
+    integrityChecks: input.options.integrityChecks,
+  });
+
+  const htmlBytes = Buffer.from(html, "utf8");
+  // Each record keeps its own copy, so purging one import's raw data never affects another.
+  await storage().put(rawKey(id.toString(), "raw.html.gz"), gzipSync(htmlBytes), { contentType: "application/gzip" });
+
+  const common = {
+    ...base,
+    finalUrl: r.finalUrl,
+    chain: r.chain,
+    httpStatus: r.httpStatus,
+    pageKind: extracted.pageKind,
+    method: extracted.method,
+    confidence: extracted.confidence,
+    metadata: extracted.metadata,
+    warnings: extracted.warnings,
+    htmlHash: sha256(htmlBytes),
+    fetchedAt,
+    hasRaw: true,
+    alternatives: [],
+  };
+
+  const failure = failureOf(extracted);
+  if (failure) {
+    const doc = await persist(id, !!retryOf, {
+      ...common,
+      status: "failed",
+      error: failure.message,
+      errorCode: failure.code,
+      stats: { words: 0, paragraphs: 0, readingTimeMin: 0 },
+    });
+    await recordAudit({
+      actor,
+      action: "importer.run",
+      targetType: "importRecord",
+      targetId: id.toString(),
+      meta: { status: "failed", code: failure.code, host: source.originalHost },
+    });
+    return toDTO(doc, fromCache);
+  }
+
+  let doc: PostDocument;
+  try {
+    doc = prepareDocument(blocksToDocument(extracted.blocks), { canHtmlBlock: false });
+  } catch (err) {
+    if (!isAppError(err)) throw err;
+    const saved = await persist(id, !!retryOf, {
+      ...common,
+      status: "failed",
+      error: "The extracted text could not be converted into an editor document (too long or malformed).",
+      errorCode: "document_invalid",
+      stats: extracted.stats,
+    });
+    await recordAudit({
+      actor,
+      action: "importer.run",
+      targetType: "importRecord",
+      targetId: id.toString(),
+      meta: { status: "failed", code: "document_invalid", host: source.originalHost },
+    });
+    return toDTO(saved, fromCache);
+  }
+  const derived = deriveContent(doc);
+  const rawText = blocksToText(extracted.blocks);
+  const title = extracted.metadata.title ?? "";
+  const duplicates = input.options.detectDuplicates
+    ? await findImportDuplicates(id, title, derived.text, normalizedUrl)
+    : [];
+
+  // The raw extraction is written once and never modified; editing happens on the draft post.
+  await storage().put(
+    rawKey(id.toString(), "extracted.json"),
+    Buffer.from(JSON.stringify({ doc, text: rawText }), "utf8"),
+    { contentType: "application/json" },
+  );
+
+  const saved = await persist(id, !!retryOf, {
+    ...common,
+    status: "extracted",
+    error: null,
+    errorCode: null,
+    textHash: sha256(derived.text),
+    stats: { words: derived.wordCount, paragraphs: extracted.stats.paragraphs, readingTimeMin: derived.readingTimeMin },
+    duplicates: duplicates.map((d) => ({
+      ...d,
+      postId: d.postId ? new Types.ObjectId(d.postId) : null,
+      importId: d.importId ? new Types.ObjectId(d.importId) : null,
+    })),
+  });
+  await recordAudit({
+    actor,
+    action: "importer.run",
+    targetType: "importRecord",
+    targetId: id.toString(),
+    meta: {
+      status: "extracted",
+      method: extracted.method,
+      words: derived.wordCount,
+      duplicates: duplicates.length,
+      host: source.originalHost,
+      cached: fromCache,
+    },
+  });
+  return toDTO(saved, fromCache);
+}
+
+function failureOf(x: ExtractResult): { code: string; message: string } | null {
+  if (x.pageKind && x.pageKind !== "story") {
+    const extra = x.redirectTo ? ` It points to ${x.redirectTo}; import that address if it is the story.` : "";
+    return { code: `page_${x.pageKind}`, message: `${x.pageReason}${extra}` };
+  }
+  if (x.blocks.length === 0)
+    return {
+      code: "nothing_found",
+      message: x.warnings.find((w) => w.code === "nothing_found")?.message ?? "No story text was found.",
+    };
+  return null;
+}
+
+async function persist(id: Types.ObjectId, isRetry: boolean, values: Record<string, unknown>): Promise<ImportDoc> {
+  const reset = {
+    duplicates: [],
+    warnings: [],
+    alternatives: [],
+    metadata: null,
+    method: null,
+    confidence: 0,
+    textHash: null,
+    error: null,
+    errorCode: null,
+    chain: [],
+    finalUrl: null,
+    httpStatus: null,
+  };
+  if (isRetry) {
+    const existing = await ImportRecords()
+      .findById(id, { postId: 1, rights: 1, status: 1 })
+      .lean<Pick<ImportDoc, "postId" | "rights" | "status">>();
+    if (!existing) throw errors.notFound("Import not found.");
+    // A retry never detaches an existing draft or resets verified rights.
+    const { rights: _rights, ...rest } = values;
+    void _rights;
+    const status = existing.postId && values.status === "extracted" ? "drafted" : values.status;
+    const doc = await ImportRecords()
+      .findOneAndUpdate(
+        { _id: id },
+        { $set: { ...reset, ...rest, status }, $inc: { attempts: 1 } },
+        { returnDocument: "after" },
+      )
+      .lean<ImportDoc>();
+    return doc!;
+  }
+  const [created] = await ImportRecords().create([{ _id: id, ...reset, ...values }]);
+  return created!.toObject() as ImportDoc;
+}
+
+export async function retryImport(actor: Actor, id: string): Promise<ImportDTO> {
+  guard(actor);
+  const record = oid(id) ? await ImportRecords().findById(id).lean<ImportDoc>() : null;
+  if (!record) throw errors.notFound("Import not found.");
+  // Once a draft exists, its raw extraction is the reference for comparison: never overwrite it.
+  // Re-extracting then creates a new history entry instead.
+  return runImport(
+    actor,
+    { url: record.submittedUrl, options: record.options, refresh: true },
+    record.postId ? undefined : id,
+  );
+}
+
+// ---------- reads ----------
+
+export async function getImport(actor: Actor, id: string): Promise<ImportDTO> {
+  guard(actor);
+  const record = oid(id) ? await ImportRecords().findById(id).lean<ImportDoc>() : null;
+  if (!record) throw errors.notFound("Import not found.");
+  return toDTO(record);
+}
+
+/** The immutable raw extraction (document and plain text) of an import. */
+export async function getRawExtraction(actor: Actor, id: string): Promise<{ doc: PostDocument; text: string } | null> {
+  guard(actor);
+  if (!oid(id)) throw errors.notFound("Import not found.");
+  const bytes = await storage().get(rawKey(id, "extracted.json"));
+  return bytes ? (JSON.parse(Buffer.from(bytes).toString("utf8")) as { doc: PostDocument; text: string }) : null;
+}
+
+export interface ImportListQuery {
+  status?: ImportStatus;
+  page?: number;
+  pageSize?: number;
+}
+
+export async function listImports(
+  actor: Actor,
+  query: ImportListQuery = {},
+): Promise<{ items: ImportDTO[]; total: number; page: number; pageSize: number }> {
+  guard(actor);
+  const pageSize = Math.min(Math.max(query.pageSize ?? 25, 1), 100);
+  const page = Math.max(query.page ?? 1, 1);
+  const filter = query.status ? { status: query.status } : {};
+  const [rows, total] = await Promise.all([
+    ImportRecords()
+      .find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * pageSize)
+      .limit(pageSize)
+      .lean<ImportDoc[]>(),
+    ImportRecords().countDocuments(filter),
+  ]);
+  return { items: rows.map((r) => toDTO(r)), total, page, pageSize };
+}
