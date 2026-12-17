@@ -39,6 +39,13 @@ describe("/api/cron/tick", () => {
     await enqueueJob("test.cron", {});
     const res = await GET(request(`Bearer ${process.env.CRON_SECRET}`));
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ processed: 1, done: 1 });
+    // The test job plus the daily link check that every tick queues when none ran in the last day.
+    expect(await res.json()).toMatchObject({ processed: 2, done: 2 });
+  });
+
+  it("queues the daily link check only once while one has run recently", async () => {
+    await GET(request(`Bearer ${process.env.CRON_SECRET}`));
+    const second = await GET(request(`Bearer ${process.env.CRON_SECRET}`));
+    expect(await second.json()).toMatchObject({ processed: 0 });
   });
 });

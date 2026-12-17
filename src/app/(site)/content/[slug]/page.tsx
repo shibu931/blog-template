@@ -9,7 +9,10 @@ import { env } from "@/env";
 import { formatDate } from "@/lib/format";
 import { mediaSrcSet, mediaUrl } from "@/lib/media-url";
 import { Engagement } from "@/site/components/engagement";
+import { articleJsonLd, breadcrumbJsonLd } from "@/lib/jsonld";
 import { absoluteUrl, articleMetadata, notFoundMetadata } from "@/lib/seo";
+import { JsonLd } from "@/site/components/json-ld";
+import { getSettings } from "@/modules/settings";
 import { getAuth } from "@/modules/auth";
 import { fontClass } from "@/modules/themes/shared";
 import { currentMinute, loadArticle } from "@/site/data";
@@ -64,9 +67,40 @@ async function Article({ params }: Pick<PageProps<"/content/[slug]">, "params">)
   const canRead = membersOnly ? !!(await getAuth()) : true;
   const url = absoluteUrl(env().APP_URL, post.path);
   const showToc = theme.article.showToc && canRead && post.toc.length > 1;
+  const seo = await getSettings("seo");
+  const org = { name: theme.site.name, description: theme.site.description, sameAs: seo.sameAs };
+  const segments = post.category ? post.category.path.split("/") : [];
+  const crumbs = [
+    { name: "Home", path: "/" },
+    ...segments.map((_, i) => ({
+      name: post.category!.breadcrumb[i] ?? segments[i]!,
+      path: `/category/${segments.slice(0, i + 1).join("/")}`,
+    })),
+    { name: post.title, path: post.path },
+  ];
+  const structured = [
+    articleJsonLd(
+      {
+        path: post.path,
+        title: post.title,
+        description: post.seo.description || post.excerpt || post.subtitle,
+        author: post.author,
+        tags: post.tags,
+        featuredImage: post.featuredImage,
+        wordCount: post.wordCount,
+        publishedAt: post.publishedAt,
+        updatedAt: post.updatedAt,
+        membersOnly,
+      },
+      org,
+      env().APP_URL,
+    ),
+    breadcrumbJsonLd(crumbs, env().APP_URL),
+  ];
 
   return (
     <>
+      <JsonLd data={structured} />
       {theme.article.showProgress && canRead && <ReadingProgress />}
       <div className={`mx-auto grid gap-10 ${showToc ? "lg:grid-cols-[minmax(0,1fr)_14rem]" : ""}`}>
         <article

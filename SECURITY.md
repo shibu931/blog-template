@@ -142,6 +142,18 @@ Report vulnerabilities privately to the project owner. Do not open public issues
 6. Outbound HTTP to user-supplied URLs must go through the SSRF-safe fetch helper (Phase 8/11).
 7. Public code reads posts only through `src/modules/posts/public.ts` (`publicPostFilter`); never query `posts` for readers directly.
 
+### Phase 11 — SEO
+
+| Area | Control | Where | Tested |
+|---|---|---|---|
+| Exposure | Sitemap, structured data and health data come from the public-post rule or the live copy only; drafts, archived, unlisted, members-only and noindex posts never appear in the sitemap. | `posts/seo.ts` | integration |
+| Access | Redirects need `redirect.manage`, SEO tools `seo.manage` (admins only); moderators get 403/404. | `manager.ts`, `service.ts`, pages | integration + e2e |
+| SSRF | The link checker only contacts public addresses on ports 80/443 (loopback, private, link-local incl. cloud metadata, CGNAT, multicast and IPv4-mapped IPv6 are blocked), follows no redirects, sends no credentials and stores no body. Limit: DNS is resolved separately from the request. | `server/ssrf.ts`, `linkcheck.ts` | unit |
+| Open redirect | Only `redirect.manage` holders create redirects; sources must be on-site paths (never `//host`), targets must be on-site paths or http(s) URLs; reserved prefixes cannot be redirected. | `redirects/rules.ts` | unit + integration |
+| Loops | Loops are refused and chains collapsed, so a redirect can never trap a visitor or crawler. | `planRedirect` | unit + integration |
+| Output | JSON-LD is serialised with `<` and line separators escaped, so post content cannot close the script tag. | `lib/jsonld.ts` | unit |
+| Crawling | `robots.txt` always blocks admin, account, API and auth paths; it is a request to crawlers, not access control (those areas require sign-in regardless). | `app/robots.ts` | e2e |
+
 ### Phase 10 — Moderation & quality
 
 | Area | Control | Where | Tested |

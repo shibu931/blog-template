@@ -8,6 +8,7 @@ import { Notifications } from "@/modules/notifications";
 import { PostAutosaves, PostRevisions, Posts } from "@/modules/posts";
 import { Permissions, Roles } from "@/modules/rbac";
 import { Redirects } from "@/modules/redirects";
+import { SeoLinkChecks } from "@/modules/seo";
 import { Sessions } from "@/modules/sessions";
 import { WebsiteSettings } from "@/modules/settings";
 import { Tags } from "@/modules/tags";
@@ -66,4 +67,5 @@ export const ALL_MODELS = [
   ContentParagraphs,
   ModerationReports,
   ModerationActions,
+  SeoLinkChecks,
 ] as const;

@@ -2,6 +2,7 @@ import "server-only";
 import { registerAnalyticsJobs } from "@/modules/analytics";
 import { registerModerationJobs } from "@/modules/moderation";
 import { registerPostJobs } from "@/modules/posts";
+import { registerSeoJobs } from "@/modules/seo";
 
 /**
  * Single registration point for all job handlers.
@@ -19,4 +20,5 @@ export function registerAllJobs(): void {
   registerPostJobs();
   registerAnalyticsJobs();
   registerModerationJobs();
+  registerSeoJobs();
 }

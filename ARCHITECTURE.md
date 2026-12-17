@@ -796,3 +796,12 @@ Article URLs are `/content/[slug]`; listing at `/content`; categories `/category
 - **Public pages.** The public author page and follow button need the themed site (Phase 7); the follow service and `/account/following` are ready for it. Changing an author slug has no URL consequences yet; when author pages exist (Phase 7) a slug change must record a redirect like post slugs do.
 - **Self vs admin edits.** The same form and schema serve both; the action decides (`updateOwnAuthorProfileAction` takes no id, `updateAuthorAction` takes one), and each service function checks its own permission.
 - **No placeholder data.** The author dashboard and admin author pages show only values computed from the database; analytics tiles are described as arriving in Phase 9 rather than faked.
+
+### 16.15 Findings and conventions from Phase 11
+
+- **Pure cores, thin services.** JSON-LD (`lib/jsonld.ts`), sitemap XML (`lib/sitemap.ts`), SEO health rules (`modules/seo/health.ts`), redirect rules (`modules/redirects/rules.ts`) and the address guard (`server/ssrf.ts`) are pure and unit-tested; services only gather data and persist.
+- **Sitemaps are routes, not `sitemap.ts`.** Route handlers give a real index plus chunks (`/sitemaps/0.xml` = site pages, `1..n` = articles, 5 000 URLs each) and are testable without the metadata-file conventions.
+- **Redirect resolution** lives in a catch-all page under `(site)`. Real routes always win, so a redirect cannot hide a page. Post-slug redirects (Phase 4) still resolve inside the article route.
+- **The health report is computed on demand** from the live copies (bounded to 2 000 articles) plus the last link-check results; nothing is cached or stored, so it cannot go stale.
+- **Link check** results live in `seoLinkChecks` (one row per URL, replaced each run) with one `kind: "run"` row recording when the last run finished, so an empty site is not rechecked on every cron tick.
+- **Lint note:** `@next/next/no-html-link-for-pages` treats any path as a page once a catch-all exists; the one plain anchor to the `/api/theme-preview` route handler carries a justified disable comment.

@@ -63,3 +63,14 @@ export const updateModerationSettingsAction = defineAction({
     return value;
   },
 });
+
+export const updateSeoSettingsAction = defineAction({
+  name: "settings.updateSeo",
+  access: { permissions: [SETTINGS.seo.permission] },
+  input: SETTINGS.seo.schema,
+  handler: async ({ input, auth }) => {
+    const value = await updateSettings(auth.actor, "seo", input);
+    revalidatePath("/admin/seo");
+    return value;
+  },
+});

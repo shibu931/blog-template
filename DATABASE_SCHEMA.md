@@ -319,3 +319,9 @@ For very large hours, the `vids` set is replaced by a `$group` on `{postId, vid}
 - `npm run create-super-admin` — interactive/env-driven, only if no super admin exists.
 - `npm run seed:demo` — dev only (refuses in production): sample authors/posts and clearly synthetic analytics for UI development.
 - Index creation: `autoIndex` off in production; `npm run sync-indexes` (Mongoose `syncIndexes`) runs in the deploy pipeline.
+
+## Phase 11 additions
+
+- `seoLinkChecks` (content DB): `{url (unique), kind: internal|external|run, ok, status, detail, postIds[], checkedAt}`; one row per link found in live posts, replaced on each run; the single `run` row (`url: "__run__"`) records the last finish time.
+- `redirects`: unchanged schema; `source: "manual"` rows are created by the manager, `hits` and `lastHitAt` are now maintained on every resolved visit.
+- `websiteSettings` key `seo`: `{allowIndexing, extraDisallow[], sameAs[]}`.

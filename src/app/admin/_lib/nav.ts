@@ -20,6 +20,8 @@ export type NavIcon =
   | "comments"
   | "moderation"
   | "analytics"
+  | "seo"
+  | "redirects"
   | "theme";
 
 export interface NavItem {
@@ -114,6 +116,13 @@ export const ADMIN_NAV: NavGroup[] = [
         anyOf: ["analytics.site"],
         keywords: ["traffic", "visitors", "pageviews", "stats"],
       },
+      {
+        title: "SEO",
+        href: "/admin/seo",
+        icon: "seo",
+        anyOf: ["seo.manage"],
+        keywords: ["sitemap", "robots", "links", "structured"],
+      },
     ],
   },
   {
@@ -138,6 +147,13 @@ export const ADMIN_NAV: NavGroup[] = [
         icon: "theme",
         anyOf: ["theme.edit"],
         keywords: ["appearance", "design", "colors", "homepage", "menu"],
+      },
+      {
+        title: "Redirects",
+        href: "/admin/redirects",
+        icon: "redirects",
+        anyOf: ["redirect.manage"],
+        keywords: ["301", "moved"],
       },
       {
         title: "Settings",

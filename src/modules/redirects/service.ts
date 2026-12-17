@@ -1,17 +1,9 @@
 import "server-only";
 import type { ClientSession } from "mongoose";
 import { Redirects } from "./model";
+import { normalizePath } from "./rules";
 
-/** Lowercase, single leading slash, no trailing slash (except "/"), no query/hash. */
-export function normalizePath(path: string): string {
-  const clean = path
-    .split(/[?#]/)[0]!
-    .trim()
-    .toLowerCase()
-    .replace(/\/{2,}/g, "/");
-  const withSlash = clean.startsWith("/") ? clean : `/${clean}`;
-  return withSlash.length > 1 ? withSlash.replace(/\/+$/, "") : withSlash;
-}
+export { normalizePath };
 
 /**
  * Records that content moved from `fromPath` to `toPath` (301), keeping the table free of

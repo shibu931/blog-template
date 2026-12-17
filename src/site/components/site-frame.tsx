@@ -51,6 +51,8 @@ export async function SiteFrame({ children }: { children: ReactNode }) {
       {preview && (
         <div role="status" className="bg-primary px-4 py-2 text-center text-sm text-primary-foreground">
           Previewing the unpublished theme draft.{" "}
+          {/* Route handler, not a page: it must be a plain anchor (the catch-all page confuses the lint rule). */}
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
           <a href="/api/theme-preview?mode=off" className="underline">
             Exit preview
           </a>

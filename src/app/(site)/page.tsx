@@ -5,7 +5,10 @@ import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { env } from "@/env";
 import { formatDate } from "@/lib/format";
+import { organizationJsonLd, websiteJsonLd } from "@/lib/jsonld";
 import { listingMetadata } from "@/lib/seo";
+import { getSettings } from "@/modules/settings";
+import { JsonLd } from "@/site/components/json-ld";
 import { fontClass, type HomeSection, type ThemeConfig } from "@/modules/themes/shared";
 import { PostList } from "@/site/components/post-card";
 import { getSiteTheme } from "@/site/components/site-frame";
@@ -41,7 +44,14 @@ async function Sections() {
   const minute = currentMinute();
   const rendered = await Promise.all(sections.map((s) => renderSection(s, theme, minute)));
   const visible = rendered.filter((node) => node !== null);
-  const title = <h1 className="sr-only">{theme.site.name}</h1>;
+  const seo = await getSettings("seo");
+  const org = { name: theme.site.name, description: theme.site.description, sameAs: seo.sameAs };
+  const title = (
+    <>
+      <JsonLd data={[organizationJsonLd(org, env().APP_URL), websiteJsonLd(org, env().APP_URL)]} />
+      <h1 className="sr-only">{theme.site.name}</h1>
+    </>
+  );
   if (visible.length === 0) {
     return (
       <>

@@ -91,3 +91,7 @@ Hobby plan notes: non-commercial use only; request bodies are limited to 4.5 MB 
 ## Moderation (Phase 10)
 
 No extra services or environment variables. Content analysis runs right after a post is saved or submitted (in the same serverless invocation, after the response) and, as a backstop, in the cron tick. After deploying, review the defaults in **Admin → Moderation → Rules** (review from 35, high priority from 70, near-duplicate similarity 70%). Run `npm run db:sync-indexes` once so the new collections get their indexes (the unique indexes that keep reports from duplicating are required).
+
+## SEO (Phase 11)
+
+No extra services or environment variables. Set `APP_URL` to your public address: sitemap, canonical and structured-data URLs are built from it. Run `npm run db:sync-indexes` once for the `seoLinkChecks` collection. Submit `https://<your-domain>/sitemap.xml` to the search engines you care about. While testing on a public URL, switch indexing off in **Admin → SEO** (robots.txt then disallows everything). The link check runs from the cron tick at most once a day; use **Check links now** to queue one earlier.

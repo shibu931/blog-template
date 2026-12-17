@@ -64,6 +64,29 @@ export const SETTINGS = {
       blockedPhrases: z.array(z.string().trim().min(3).max(60)).max(100).default([]),
     }),
   },
+  seo: {
+    permission: "seo.manage",
+    schema: z.object({
+      /** When off, robots.txt disallows everything (a staging switch); noindex flags are unaffected. */
+      allowIndexing: z.boolean().default(true),
+      /** Extra path prefixes crawlers should not visit (each starts with "/"). */
+      extraDisallow: z
+        .array(
+          z
+            .string()
+            .trim()
+            .regex(/^\/[^\s]*$/, "Must start with / and contain no spaces.")
+            .max(200),
+        )
+        .max(50)
+        .default([]),
+      /** Profiles of the site (https URLs) listed as `sameAs` in Organization structured data. */
+      sameAs: z
+        .array(z.url({ protocol: /^https$/ }).max(300))
+        .max(20)
+        .default([]),
+    }),
+  },
 } as const satisfies Record<string, { permission: Permission; schema: z.ZodObject }>;
 
 export type SettingsKey = keyof typeof SETTINGS;

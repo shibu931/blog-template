@@ -210,6 +210,21 @@ The Overview shows post counts (published, pending review, scheduled, drafts) to
 | `/admin/moderation`, `/admin/moderation/rules` | `moderation.queue`; rules: `moderation.rules.manage` | Others get the 404 page. |
 | Job `moderation.analyzePost` | internal | `{postId}`; idempotent. |
 
+## SEO and redirects (Phase 11)
+
+| Endpoint / action | Access | Notes |
+|---|---|---|
+| `GET /sitemap.xml` | public | Sitemap index; one entry per chunk. |
+| `GET /sitemaps/{n}.xml` | public | Chunk 0: home, article index, categories and authors with public posts. 1..n: crawlable articles (public, not noindex, published). Out-of-range or malformed chunk: 404. Cached 1 h at the CDN. |
+| `GET /robots.txt` | public | Always disallows `/admin`, `/account`, `/api`, `/sign-in`, `/sign-up`, `/search`; plus the configured paths; everything when indexing is off. |
+| `saveRedirectAction` | `redirect.manage` | `{id?, from, to, type: 301|302, enabled}`; loops refused, chains collapsed, reserved paths refused, duplicate source 409. Audited. |
+| `deleteRedirectAction`, `listRedirectsAction` | `redirect.manage` | |
+| `getHealthReportAction`, `listBrokenLinksAction` | `seo.manage` | Per-article issues with codes, severity, score; link suggestions for articles nobody links to. |
+| `requestLinkCheckAction` | `seo.manage` | Queues `seo.checkLinks` (deduplicated); 10/hour. |
+| `updateSeoSettingsAction` | `seo.manage` | `{allowIndexing, extraDisallow[], sameAs[]}`. |
+| Job `seo.checkLinks` | internal | Idempotent; replaces the previous results. |
+| Any unowned address (catch-all) | public | Resolves enabled redirects and counts the hit; otherwise 404. |
+
 ## Analytics (Phase 9)
 
 | Endpoint | Access | Notes |

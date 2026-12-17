@@ -65,3 +65,11 @@ export {
 export { registerPostJobs } from "./jobs";
 export { Posts, PostRevisions, PostAutosaves } from "./model";
 export * from "./shared";
+export {
+  countSitemapPosts,
+  listSitemapPosts,
+  listLivePostsForSeo,
+  livePostSlugs,
+  type SitemapPostRef,
+  type SeoPostFacts,
+} from "./seo";

@@ -1,5 +1,7 @@
 import {
   BarChart3,
+  CornerUpRight,
+  SearchCheck,
   Bell,
   MessagesSquare,
   ShieldAlert,
@@ -33,6 +35,8 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   comments: MessagesSquare,
   moderation: ShieldAlert,
   analytics: BarChart3,
+  seo: SearchCheck,
+  redirects: CornerUpRight,
   theme: Palette,
 };
 
