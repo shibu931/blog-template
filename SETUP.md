@@ -82,8 +82,12 @@ The first `npm test` downloads a MongoDB binary (~100 MB) into the user cache.
 1. Import the repository in Vercel. Framework preset: Next.js. No build settings to change.
 2. Set the environment variables from `.env.example` for Production (and Preview if used). Use a **separate Atlas database** for Preview.
 3. Deploy, then run `npm run db:sync-indexes`, `npm run seed` and `npm run create-super-admin -- …` once against the production database (from your machine with the production `MONGODB_URI`, `APP_URL` and `AUTH_SECRET`).
-4. **Background jobs.** `vercel.json` schedules `/api/cron/tick` once per day (the Hobby maximum). For timely job processing (scheduled publishing notifications, analytics roll-ups), add a free external pinger that calls it every 1–5 minutes:
+4. **Background jobs.** `vercel.json` schedules `/api/cron/tick` once per day (the Hobby maximum). For timely job processing (scheduled publishing notifications, analytics roll-ups, content analysis for the moderation queue), add a free external pinger that calls it every 1–5 minutes:
    - cron-job.org: URL `https://<your-domain>/api/cron/tick`, method GET, header `Authorization: Bearer <CRON_SECRET>`.
    - Correctness does not depend on the pinger (see ARCHITECTURE.md §16.1); it only affects freshness.
 
 Hobby plan notes: non-commercial use only; request bodies are limited to 4.5 MB (uploads are limited to 4 MB for that reason); the filesystem is read-only, so `STORAGE_DRIVER=local` is development-only. **On Vercel set `STORAGE_DRIVER=mongo`**: images are then stored in your Atlas database (collection `storageBlobs`), which needs no extra service. Mind the Atlas free-tier size (512 MB): each upload stores up to three WebP variants.
+
+## Moderation (Phase 10)
+
+No extra services or environment variables. Content analysis runs right after a post is saved or submitted (in the same serverless invocation, after the response) and, as a backstop, in the cron tick. After deploying, review the defaults in **Admin → Moderation → Rules** (review from 35, high priority from 70, near-duplicate similarity 70%). Run `npm run db:sync-indexes` once so the new collections get their indexes (the unique indexes that keep reports from duplicating are required).

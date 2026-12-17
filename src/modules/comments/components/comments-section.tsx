@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, useTransition, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ReportButton } from "@/modules/moderation/components/report-button";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDate } from "@/lib/format";
 import { createCommentAction, deleteOwnCommentAction, editCommentAction, listCommentsAction } from "../actions";
@@ -86,10 +87,16 @@ export function CommentsSection({
               node={n}
               postId={postId}
               canReply={enabled && signedIn && canComment}
+              signedIn={signedIn}
               onChange={refresh}
             />
           ))}
         </ul>
+      )}
+      {signedIn && (
+        <div className="border-t pt-3">
+          <ReportButton subjectType="post" subjectId={postId} label="Report this article" />
+        </div>
       )}
     </section>
   );
@@ -99,11 +106,13 @@ function CommentItem({
   node,
   postId,
   canReply,
+  signedIn,
   onChange,
 }: {
   node: Node;
   postId: string;
   canReply: boolean;
+  signedIn: boolean;
   onChange: () => Promise<void>;
 }) {
   const [replying, setReplying] = useState(false);
@@ -157,6 +166,7 @@ function CommentItem({
                   Edit
                 </Button>
               )}
+              {signedIn && !node.mine && !node.pending && <ReportButton subjectType="comment" subjectId={node.id} />}
               {node.mine && (
                 <Button type="button" size="xs" variant="ghost" disabled={pending} onClick={remove}>
                   Delete
@@ -180,7 +190,14 @@ function CommentItem({
       {node.children.length > 0 && (
         <ul className="ml-4 flex flex-col gap-5 border-l pl-4">
           {node.children.map((c) => (
-            <CommentItem key={c.id} node={c} postId={postId} canReply={canReply} onChange={onChange} />
+            <CommentItem
+              key={c.id}
+              node={c}
+              postId={postId}
+              canReply={canReply}
+              signedIn={signedIn}
+              onChange={onChange}
+            />
           ))}
         </ul>
       )}

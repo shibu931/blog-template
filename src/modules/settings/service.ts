@@ -49,6 +49,14 @@ export async function updateSettings<K extends SettingsKey>(
   const def = SETTINGS[key];
   if (!can(actor, def.permission)) throw errors.forbidden();
   const value = def.schema.parse(input) as SettingsValue<K>;
+  if (key === "moderation") {
+    const m = value as SettingsValue<"moderation">;
+    if (m.highThreshold <= m.mediumThreshold) {
+      throw errors.validation("Check the highlighted fields.", {
+        highThreshold: ["The high threshold must be above the medium one."],
+      });
+    }
+  }
   const before = await getSettings(key);
   await withTransaction(async (session) => {
     await WebsiteSettings().updateOne(

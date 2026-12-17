@@ -176,7 +176,12 @@ Indexes: `{status:1, priority:-1, createdAt:1}` · `{subjectType:1, subjectId:1}
 `{ subjectType, subjectId, actorUserId, action: 'approve'|'reject'|'request_changes'|'flag'|'suspend'|'restore'|'escalate'|'mark_spam'|'dismiss'|'false_positive', fromStatus, toStatus, reason?, note?, reportId?, createdAt }`
 Indexes: `{subjectType:1, subjectId:1, createdAt:-1}` · `{actorUserId:1, createdAt:-1}`
 
+> **As built (Phase 10):** `spamDetections` stores `signals[{code, group, severity, weight, explanation, evidence}]` and `matches[{subjectId, level, similarity}]`. `moderationReports` additionally has `queue` (`duplicates|spam|reports|accounts`), `band`, `score`, `resolvedBy`; open system items are unique per `{subjectType, subjectId, queue}` and open user reports per `{reporterUserId, subjectType, subjectId}` (partial indexes). `moderationActions` holds `action` ∈ dismiss, false_positive, mark_spam, escalate, resolve (post status changes are recorded by the post workflow's audit entries) with `note` and `reportId`; it is only ever inserted.
+
 ### 1.7 Analytics 🅰
+
+*Implemented in Phase 9 (simplified):* `analyticsEvents` (as below, plus `browser`, `os`, no `loggedIn`/`isBot`; `eventId` is `<sid>:<clientId>` or `av:…`/`srv:…`), `analyticsSessions` (`conversions` is a count; no first/last-touch split, no `isReturning`), `analyticsAggregates` (grain `day` only; `metrics` also holds `visitors` (that day's unique visitors) and `articleViews`; no HLL sketch). `searchQueries` is not a separate collection: search queries are the `search` dimension. Raw collections expire after 180 days.
+
 
 **analyticsEvents** 🅰 (raw, write-heavy, read only by jobs + real-time)
 `{ eventId (uuid), ts, type, sid, vid, path, postId?, authorId?, categoryId?, props (typed per event, small), source{channel, referrerHost?, utm?}, device{type, browser, os}, geo{country?, region?}, loggedIn: bool, isBot: false }`

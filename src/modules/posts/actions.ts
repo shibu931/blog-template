@@ -1,11 +1,14 @@
 "use server";
 
 import { revalidatePath, updateTag } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import { can } from "@/modules/rbac";
 import { searchTags } from "@/modules/tags";
 import { defineAction } from "@/server/actions/define-action";
 import { errors } from "@/server/errors";
+import { drainJobs, enqueueJob } from "@/server/jobs/queue";
+import { logger } from "@/server/log/logger";
 import { getPostForEditor, searchPostsForActor } from "./queries";
 import {
   autosaveSchema,
@@ -35,6 +38,22 @@ import {
 const idSchema = z.object({ id: z.string().regex(/^[a-f0-9]{24}$/, "Invalid id.") });
 const EDIT_LIMIT = { limit: 120, windowMs: 60_000 };
 
+/**
+ * Ask for a content analysis (duplicates, spam and quality signals) and run it right after the
+ * response, so the review queue is current without waiting for the daily cron. Best effort:
+ * saving never fails because analysis could not be scheduled.
+ */
+async function queueAnalysis(id: string): Promise<void> {
+  try {
+    await enqueueJob("moderation.analyzePost", { postId: id }, { dedupeKey: `moderation.analyzePost:${id}` });
+    after(async () => {
+      await drainJobs({ budgetMs: 20_000, maxJobs: 5 });
+    });
+  } catch (err) {
+    logger.warn({ err, postId: id }, "could not schedule content analysis");
+  }
+}
+
 function revalidatePost(id: string) {
   revalidatePath("/admin/posts");
   revalidatePath(`/admin/posts/${id}`);
@@ -47,6 +66,7 @@ export const createPostAction = defineAction({
   rateLimit: { limit: 30, windowMs: 60 * 60_000 },
   handler: async ({ input, auth }) => {
     const created = await createPost(auth.actor, input);
+    await queueAnalysis(created.id);
     revalidatePath("/admin/posts");
     return created;
   },
@@ -60,6 +80,7 @@ export const updatePostAction = defineAction({
   handler: async ({ input, auth }) => {
     const result = await updatePost(auth.actor, input);
     await clearAutosave(auth.actor, input.id);
+    await queueAnalysis(input.id);
     revalidatePost(input.id);
     return result;
   },
@@ -109,6 +130,7 @@ export const transitionPostAction = defineAction({
   rateLimit: { limit: 60, windowMs: 60_000 },
   handler: async ({ input, auth }) => {
     const result = await applyTransition(auth.actor, input);
+    if (input.action !== "withdraw" && input.action !== "archive") await queueAnalysis(input.id);
     revalidatePost(input.id);
     revalidatePath("/content/[slug]", "page");
     updateTag("posts");
@@ -160,6 +182,7 @@ export const restoreRevisionAction = defineAction({
   rateLimit: { limit: 30, windowMs: 60_000 },
   handler: async ({ input, auth }) => {
     const result = await restoreRevision(auth.actor, input);
+    await queueAnalysis(input.id);
     revalidatePost(input.id);
     revalidatePath(`/admin/posts/${input.id}/revisions`);
     return result;

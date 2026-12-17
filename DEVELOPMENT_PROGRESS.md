@@ -1,7 +1,7 @@
 # Development Progress
 
 ## Current phase
-**Phase 8 — Media & engagement: complete (2026-12-17), not yet committed.** Phase 7 committed as `627454a`. Next: Phase 9 — Analytics engine (awaiting go-ahead).
+**Phase 10 — Moderation & quality: complete in the scope listed below (2026-12-17), not yet committed.** Phase 9 (analytics) is also still uncommitted; Phase 8 is `076c19f`. Next: Phase 11 — SEO & performance (awaiting go-ahead).
 
 ## Completed
 
@@ -60,6 +60,22 @@
 | 2026-12-16 | 6 | Admin Authors list (search, verification filter, sort) and detail (edit, verify with notification, post figures) |
 | 2026-12-16 | 6 | Author dashboard "My writing" with real post figures; `getAuthorPostStats` scoped to the author and reviewers |
 | 2026-12-16 | 6 | Follows module (idempotent follow/unfollow, exact counts under concurrency) and `/account/following`; `/account/preferences` (editor mode) |
+
+## Files created / modified in Phase 10
+- `src/modules/moderation/`: `text.ts` (normalisation, 5-word shingles, 128-slot MinHash, 32×4 LSH bands, trigrams, paragraph hashes), `detectors.ts` (pure detectors returning explained signals), `analyzer.ts` (score = clamp(Σ weight × severity), bands), `model.ts` (`spamDetections`, `contentFingerprints`, `contentParagraphs`, `moderationReports`, `moderationActions`), `service.ts` (post analysis, duplicate search, comment screening, reader reports, queues, decisions, suspicious accounts), `jobs.ts` (`moderation.analyzePost`), `actions.ts`, `shared.ts`, `components/` (report dialog, item actions, rules form)
+- `src/app/admin/moderation/` (queue page with four queues) and `/admin/moderation/rules` (scoring configuration); nav item "Moderation"
+- Settings: new `moderation` group (`moderation.rules.manage`): on/off, review and high-priority thresholds, near-duplicate similarity, thin-content words, extra spam phrases; `updateModerationSettingsAction`
+- Hooks: post save/transition actions enqueue `moderation.analyzePost` and drain it in `after()`; comments call `screenComment` before publishing (high risk is held with reasons) and record medium/high results in the queue; "Report" buttons on comments and articles
+- Posts: `getPostForAnalysis`, `listPostsForComparison`, `listRecentPostTitles`, `getAuthorRecentActivity`, `listExistingPostIds`
+- Jobs: `enqueueJob` registers all handlers on first use (any process that enqueues work can describe it)
+- Tests: `tests/unit/moderation-text.test.ts`, `tests/integration/moderation.test.ts`, `tests/e2e/moderation.spec.ts`, fixtures in `tests/support/articles.ts`
+
+## Files created / modified in Phase 9
+- `src/modules/analytics/`: `model.ts` (events, sessions, daily aggregates; 180-day TTL on raw data), `classify.ts` (bots, device, channel, cookieless visitor id), `schemas.ts` (strict collect payload), `collect.ts` (idempotent ingestion, server events), `rollup.ts` (daily roll-ups), `queries.ts` (site, post, author, real-time reports), `jobs.ts`, `actions.ts`, `components/*`
+- `src/app/t.js/route.ts` (tracker), `src/app/api/collect/route.ts`, `src/app/api/export/analytics/route.ts` (CSV), `src/app/admin/analytics/` (site and per-post pages), real traffic on `/admin` and `/admin/author`
+- Hooks: `reactions` and `comments` record like/bookmark/comment events; cron tick rolls up recent days; `analytics` settings group and card; `SiteFrame` loads the tracker (not in theme preview)
+- Posts: `getPostAnalyticsRef`, `getPostBasics`, `listPostBasics`, `listPostIdsByAuthor`
+- Tests: `tests/integration/analytics.test.ts`, `tests/unit/analytics-classify.test.ts`, `tests/e2e/analytics.spec.ts`
 
 ## Files created / modified in Phase 8
 - Media: `src/modules/media/` (`model.ts`, `processing.ts` magic-byte sniffing + sharp re-encode, `service.ts`, `actions.ts`, `components/media-library.tsx`), `src/server/storage/` (`mongo` driver + `mongo-model.ts`), `src/lib/media-url.ts`, `src/app/media/[id]/[width]/route.ts`, `src/app/admin/media/page.tsx`
@@ -141,6 +157,18 @@
 
 ## Tests completed
 
+| Suite (Phase 10) | Result |
+|---|---|
+| `npm run check` (typecheck, lint, tests, build) | ✔ |
+| `npm test` — 39 files, **445 tests** (adds spec test 5: an identical, reformatted or lightly reworded resubmission is detected (exact, normalised, near-duplicate) and reaches the duplicates queue with the matched article; false-positive fixtures: independent articles on the same topic are not flagged; authors never learn which article matched; trashed originals stop matching; analysis is idempotent, clears itself after a rewrite and never changes post status; spam, keyword stuffing, repetition, gibberish and thin-content signals; scoring thresholds and blocked phrases; comment screening (high risk held with reasons, normal comments published); reader reports (one per user, own content and private posts refused, priority from several reports); decisions with immutable action rows and audit entries; false-positive suppression; permissions for queue, decisions and rules; suspicious accounts without emails) | ✔ |
+| `npm run test:e2e` — duplicate copy reaches the moderator queue, "False positive" clears it, moderators cannot open the rules page, authors cannot open the queue | ✔ (24 tests; in the final full run 17 passed and 7 failed, 5 of them for environment reasons and 2 from timing under parallel load; every one passed when rerun, see limitations) |
+
+| Suite (Phase 9) | Result |
+|---|---|
+| `npm run check` (typecheck, lint, tests, build) | ✔ |
+| `npm test` — 37 files, **420 tests** (adds spec test 6: retried beacons, repeated reloads and the same session never double-count; bot, DNT and invalid input; query strings never stored; non-public posts ignored; roll-up idempotency and stored = on-demand numbers; bounce/engagement; permission scoping for site/post/author/real-time; server-side events; payload and channel classification) | ✔ |
+| `npm run test:e2e` — real browser sends events, bot/DNT/garbage requests are accepted silently but not counted, dashboard shows one article view for a reload, CSV export, authors refused | ✔ |
+
 | Suite (Phase 8) | Result |
 |---|---|
 | `npm run check` (typecheck, lint, tests, build) | ✔ |
@@ -204,12 +232,17 @@ Spec scenarios covered so far: **2** (moderator cannot access Super Admin settin
 
 - [x] Phase 7 done
 - [x] Phase 8 done (see limitations)
-- [ ] Phase 9 (analytics engine) per ARCHITECTURE.md §15
+- [x] Phase 9 done (see limitations)
+- [x] Phase 10 done (see limitations)
+- [ ] Phase 10 leftovers: assignment/claiming of queue items, request-changes/suspend actions inside the queue (use the post workflow and Users page), moderation-event notifications for moderators, account-level `spamDetections`, per-detector weights in the UI, load test of the duplicate search on 10⁵ posts (not run here)
+- [ ] Phase 9 leftovers: consent-cookie mode (returning visitors), HyperLogLog unique visitors across days, author performance score, UTM campaign registry/first-vs-last touch, hourly grain, month grain, `posts.stats` counters, load test at 10M events (not run here), chart per-source drill-downs
 - [ ] Phase 8 leftovers: media folders, author avatars/covers, newsletter (double opt-in) and email notifications (no email provider yet, D2), comment likes, guest comments, presigned direct uploads to S3/R2 for files over 4 MB, usage counting as a job (computed on demand today)
 - [ ] Phase 7 leftovers: author slug-change redirect, internal-link picker in the editor, trending/popular sections (need Phase 9 analytics), sitemap/robots/JSON-LD (Phase 11)
 - [ ] Carried forward: bookmarks and comments in the user dashboard (Phase 8), avatars/covers (Phase 8), public author page + follow button + author-slug redirects (Phase 7), images/figures (Phase 8), internal-link picker (Phase 7), more embed providers, themed preview (Phase 7)
 
 ## Known bugs / limitations
+- **Phase 10:** signals are heuristics (phrase lists, link counts, repetition, character patterns): they will miss clever spam and can flag unusual but legitimate writing, which is why nothing is removed automatically and moderators can mark false positives; no language-specific analysis (gibberish and stuffing checks are tuned for Latin text); near-duplicate search compares up to 10 LSH candidates per post and the title-similarity scan reads the 2 000 most recent titles; comment duplicates are exact-text only; suspicious accounts are computed live from the last 30 days of comments (≥ 3 rejected and ≥ 50 %); posts are analysed on save/transition (not on autosave), so an edit made through a path that skips those actions is analysed at the next save; queue items are not assignable.
+- **Phase 9:** no returning-visitor metrics (needs a consent cookie), no cross-day unique visitors, no author performance score, no campaign registry; the 10M-event dashboard target was not load-tested; real-time reads raw events of the last 30 minutes; on-demand roll-up covers at most 31 missing days per request (the page says when totals may be incomplete); country needs a host header (`x-vercel-ip-country`), otherwise empty; staff browsing the public site are counted like readers; unload beacons depend on the browser, so very short visits can be missed (events are also sent 1.5 s after they happen).
 - **Phase 8:** images only (no documents/video); uploads max 4 MB; storing images in MongoDB suits blog-sized libraries but not large media collections; no media folders yet; editing an inserted image's alt text means re-inserting it; no avatars or author covers; no newsletter or email notifications; only in-app notifications; a deleted image's cached public URL can remain in browser/CDN caches (immutable caching); the comment text is plain text (no formatting, no mentions); reaction and comment widgets load after the article (client fetch).
 - **Phase 7:** no trending/popular sections (analytics, Phase 9); two fonts only (Geist sans, Source Serif 4); card variants classic/horizontal/compact/text; `liveText` exists only for posts published after Phase 7, so older live copies are searchable by title/excerpt only until republished; pages still answer HTTP 200 for missing posts under Cache Components (404 page carries `noindex`); members-only bodies are cached server-side and rendered only to signed-in readers; author slug changes do not redirect yet; JSON-LD, sitemap and robots arrive in Phase 11; Lighthouse was not run in this environment.
 
@@ -229,7 +262,11 @@ Spec scenarios covered so far: **2** (moderator cannot access Super Admin settin
 | A3 | Content stored as ProseMirror JSON, rendered via RSC renderer | Implemented |
 | A4 | Working copy vs `live` snapshot on posts; scheduled posts visible by query-time `live.publishedAt ≤ now` | Implemented |
 | A5 | Rollups with replace semantics + HLL uniques; dashboards never read raw events | Planned (Phase 9) |
-| A6 | MinHash/LSH + paragraph hashing for duplicates; never auto-reject | Planned (Phase 10) |
+| A6 | MinHash/LSH + paragraph hashing for duplicates; never auto-reject | Implemented (Phase 10) |
+| A55 | Analysis never changes a post or rejects anything: it stores an explained score and raises a queue item; moderators decide (post decisions stay in the existing workflow with its permission checks) | Implemented |
+| A56 | Duplicate search: exact and normalised hashes, LSH band candidates verified by exact Jaccard on 5-word shingles (default ≥ 70%), title hash + trigram similarity, paragraphs ≥ 25 words (ignored when more than 5 posts share them); trashed posts never match | Implemented |
+| A57 | Authors only learn "similar to an existing article"; the matched content is shown to moderators only. A moderator's "false positive" suppresses the same item until the content changes | Implemented |
+| A58 | Comments: cheap synchronous screening; only high risk is held (with the reasons), medium is published and queued; analysis of posts runs after the response (`after()` + job queue, daily cron as backstop) | Implemented |
 | A7 | Theme = Zod-validated JSON + component registry; no user JS/CSS | Planned (Phase 7) |
 | A8 | All mutations through `defineAction` | Implemented + enforced by test |
 | A9 | Lazy model accessors (`defineModel`) so imports never connect; builds need no DB | Implemented |
@@ -273,4 +310,8 @@ Spec scenarios covered so far: **2** (moderator cannot access Super Admin settin
 | A47 | Uploaded images are decoded and re-encoded to WebP at ≤3 widths; the original bytes are never stored or served. Format comes from magic bytes, never from name or declared type; SVG is refused | Implemented |
 | A48 | Posts reference images by library id (`image` block, `featuredMediaId`); ids are verified on save and usage is derived from `derived.mediaIds`; an image in use cannot be deleted | Implemented |
 | A49 | Comments for registered users only; default moderation holds a person's first comment; links over a limit are held; edited comments are re-checked | Implemented |
+| A51 | Analytics is cookie-free: the visitor id is a keyed hash of day, IP and UA with a key derived per day, so nothing is stored that identifies a person and ids cannot be linked across days | Implemented |
+| A52 | Events are idempotent by client event id (unique index); `article_view` is derived server-side with a per-(session, post, 30 min) id; session counters move only for events that were actually new | Implemented |
+| A53 | Dashboards read daily aggregates; days not rolled up (today, or if the daily cron has not run) are computed on demand with the same function, so correctness never depends on cron timing | Implemented |
+| A54 | Unique visitors are reported as "daily unique visitors" (summed per day) instead of an estimated cross-day figure, because ids rotate | Implemented |
 | A50 | Autosave from an older version than the saved post is ignored (fixes a late autosave resurrecting the recovery prompt after Save) | Implemented |

@@ -1,11 +1,14 @@
 import "server-only";
 import { Types } from "mongoose";
 import { recordAudit } from "@/modules/audit";
+import { recordServerEvent } from "@/modules/analytics";
+import { recordCommentScreen, screenComment, type CommentScreen } from "@/modules/moderation";
 import { notifyUser } from "@/modules/notifications";
 import { getPublicPostRefs } from "@/modules/posts";
 import { can, type Actor } from "@/modules/rbac";
 import { getSettings } from "@/modules/settings";
-import { getDisplayNames } from "@/modules/users";
+import { getDisplayNames, Users } from "@/modules/users";
+import { logger } from "@/server/log/logger";
 import { errors } from "@/server/errors";
 import { Comments } from "./model";
 import {
@@ -46,18 +49,42 @@ async function decideStatus(
   postId: string,
   body: string,
   isOwnPost: boolean,
-): Promise<{ status: "published" | "pending"; holdReason: string }> {
+): Promise<{ status: "published" | "pending"; holdReason: string; screen?: CommentScreen }> {
   if (can(actor, "comment.moderate")) return { status: "published", holdReason: "" };
+  const screen = await screenAuthorComment(actor, body);
+  if (screen.hold) return { status: "pending", holdReason: screen.reason, screen };
   const settings = await getSettings("comments");
   const links = body.match(LINK)?.length ?? 0;
-  if (links > settings.maxLinks) return { status: "pending", holdReason: `More than ${settings.maxLinks} links` };
-  if (isOwnPost && can(actor, "comment.reply.ownPosts")) return { status: "published", holdReason: "" };
-  if (settings.moderation === "all") return { status: "pending", holdReason: "All comments are reviewed" };
+  if (links > settings.maxLinks)
+    return { status: "pending", holdReason: `More than ${settings.maxLinks} links`, screen };
+  if (isOwnPost && can(actor, "comment.reply.ownPosts")) return { status: "published", holdReason: "", screen };
+  if (settings.moderation === "all") return { status: "pending", holdReason: "All comments are reviewed", screen };
   if (settings.moderation === "first") {
     const trusted = await Comments().exists({ authorUserId: actor.userId, status: "published" });
-    if (!trusted) return { status: "pending", holdReason: "First comment" };
+    if (!trusted) return { status: "pending", holdReason: "First comment", screen };
   }
-  return { status: "published", holdReason: "" };
+  return { status: "published", holdReason: "", screen };
+}
+
+/** Cheap abuse checks from this author's recent comments (see the moderation module). */
+async function screenAuthorComment(actor: Actor, body: string): Promise<CommentScreen> {
+  const now = Date.now();
+  const [user, recentSubmissions, recentRejected, sameTextElsewhere] = await Promise.all([
+    Users().findById(actor.userId).select("createdAt").lean<{ createdAt: Date }>(),
+    Comments().countDocuments({ authorUserId: actor.userId, createdAt: { $gte: new Date(now - 3_600_000) } }),
+    Comments().countDocuments({
+      authorUserId: actor.userId,
+      status: { $in: ["rejected", "spam"] },
+      createdAt: { $gte: new Date(now - 30 * 86_400_000) },
+    }),
+    Comments().countDocuments({ body, createdAt: { $gte: new Date(now - 7 * 86_400_000) }, deletedAt: null }),
+  ]);
+  return screenComment(body, {
+    recentSubmissions,
+    recentRejected,
+    accountAgeDays: user ? (now - user.createdAt.getTime()) / 86_400_000 : null,
+    sameTextElsewhere,
+  });
 }
 
 export async function createComment(actor: Actor, input: unknown): Promise<{ id: string; status: CommentStatus }> {
@@ -107,7 +134,13 @@ export async function createComment(actor: Actor, input: unknown): Promise<{ id:
     holdReason: decision.holdReason,
   });
 
+  if (decision.screen && decision.screen.band !== "low") {
+    await recordCommentScreen(created._id.toString(), decision.screen).catch((err: unknown) =>
+      logger.warn({ err }, "could not record the comment screening result"),
+    );
+  }
   if (decision.status === "published") {
+    await recordServerEvent("comment", data.postId);
     await notifyAboutComment(actor, post, parent?.authorUserId.toString() ?? null, created._id.toString());
   }
   return { id: created._id.toString(), status: decision.status };
@@ -205,6 +238,11 @@ export async function editComment(actor: Actor, input: unknown): Promise<{ statu
       },
     },
   );
+  if (decision.screen && decision.screen.band !== "low") {
+    await recordCommentScreen(doc._id.toString(), decision.screen).catch((err: unknown) =>
+      logger.warn({ err }, "could not record the comment screening result"),
+    );
+  }
   return { status };
 }
 
@@ -305,6 +343,7 @@ export async function moderateComment(actor: Actor, input: unknown): Promise<{ s
   });
   const post = (await getPublicPostRefs([doc.postId.toString()])).get(doc.postId.toString());
   if (status === "published" && doc.status === "pending" && post) {
+    await recordServerEvent("comment", doc.postId.toString());
     await notifyUser(doc.authorUserId.toString(), {
       type: "comment.approved",
       title: "Your comment was approved",

@@ -31,7 +31,12 @@ export async function enqueueJob<N extends JobName>(
   payload: JobPayloads[N],
   options: EnqueueOptions = {},
 ): Promise<{ id: string; deduplicated: boolean }> {
-  const def = getJobDefinition(name);
+  let def = getJobDefinition(name);
+  if (!def) {
+    // Handlers are registered lazily so any process that enqueues work can also describe it.
+    (await import("./handlers")).registerAllJobs();
+    def = getJobDefinition(name);
+  }
   if (!def) throw new Error(`Unknown job "${name}"`);
   const parsed = def.schema.parse(payload);
 

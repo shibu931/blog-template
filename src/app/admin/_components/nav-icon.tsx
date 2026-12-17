@@ -1,6 +1,8 @@
 import {
+  BarChart3,
   Bell,
   MessagesSquare,
+  ShieldAlert,
   FileText,
   FolderTree,
   Images,
@@ -29,6 +31,8 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   writing: PenLine,
   media: Images,
   comments: MessagesSquare,
+  moderation: ShieldAlert,
+  analytics: BarChart3,
   theme: Palette,
 };
 

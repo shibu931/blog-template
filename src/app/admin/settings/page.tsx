@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { getSettings } from "@/modules/settings";
 import { requireAdminPage } from "../_lib/guard";
 import { AuthSettingsForm } from "./auth-settings-form";
+import { AnalyticsSettingsForm } from "./analytics-settings-form";
 import { CommentSettingsForm } from "./comment-settings-form";
 import { WorkflowSettingsForm } from "./workflow-settings-form";
 
@@ -11,10 +12,11 @@ export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   await requireAdminPage("settings.site");
-  const [auth, workflow, comments] = await Promise.all([
+  const [auth, workflow, comments, analytics] = await Promise.all([
     getSettings("auth"),
     getSettings("workflow"),
     getSettings("comments"),
+    getSettings("analytics"),
   ]);
 
   return (
@@ -50,6 +52,15 @@ export default async function SettingsPage() {
               moderation={comments.moderation}
               maxLinks={comments.maxLinks}
             />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle as="h2">Analytics</CardTitle>
+            <CardDescription>Privacy-friendly traffic statistics.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <AnalyticsSettingsForm enabled={analytics.enabled} />
           </CardContent>
         </Card>
       </div>

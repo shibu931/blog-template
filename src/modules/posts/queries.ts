@@ -541,3 +541,180 @@ export async function listUsedMediaIds(): Promise<string[]> {
   ]);
   return [...new Set([...working, ...live, ...cover, ...liveCover].filter(Boolean).map((id) => String(id)))];
 }
+
+export interface PostBasics {
+  id: string;
+  title: string;
+  slug: string;
+  authorId: string;
+  categoryId: string | null;
+  published: boolean;
+}
+
+type BasicsDoc = {
+  _id: Types.ObjectId;
+  title: string;
+  slug: string;
+  authorId: Types.ObjectId;
+  categoryId: Types.ObjectId | null;
+  live: unknown;
+};
+
+const toBasics = (d: BasicsDoc): PostBasics => ({
+  id: d._id.toString(),
+  title: d.title,
+  slug: d.slug,
+  authorId: d.authorId.toString(),
+  categoryId: d.categoryId?.toString() ?? null,
+  published: !!d.live,
+});
+
+/** Identity facts for analytics pages. No permission check: callers authorize with their own rules. */
+export async function getPostBasics(id: string): Promise<PostBasics | null> {
+  if (!Types.ObjectId.isValid(id)) return null;
+  const d = await Posts()
+    .findOne({ _id: id }, { title: 1, slug: 1, authorId: 1, categoryId: 1, live: 1 })
+    .lean<BasicsDoc>();
+  return d ? toBasics(d) : null;
+}
+
+export async function listPostBasics(ids: string[]): Promise<Map<string, PostBasics>> {
+  const valid = ids.filter((id) => Types.ObjectId.isValid(id));
+  if (valid.length === 0) return new Map();
+  const docs = await Posts()
+    .find({ _id: { $in: valid } }, { title: 1, slug: 1, authorId: 1, categoryId: 1, live: 1 })
+    .lean<BasicsDoc[]>();
+  return new Map(docs.map((d) => [d._id.toString(), toBasics(d)]));
+}
+
+export async function listPostIdsByAuthor(authorId: string): Promise<string[]> {
+  if (!Types.ObjectId.isValid(authorId)) return [];
+  const rows = await Posts().find({ authorId }, { _id: 1 }).limit(5000).lean<{ _id: Types.ObjectId }[]>();
+  return rows.map((r) => r._id.toString());
+}
+
+export interface PostForAnalysis {
+  id: string;
+  title: string;
+  slug: string;
+  status: PostStatus;
+  authorId: string;
+  excerpt: string;
+  seoTitle: string;
+  seoDescription: string;
+  text: string;
+  links: string[];
+  updatedAt: Date;
+}
+
+function collectHrefs(node: unknown, out: string[]): void {
+  if (Array.isArray(node)) return void node.forEach((n) => collectHrefs(n, out));
+  if (typeof node !== "object" || node === null) return;
+  const o = node as Record<string, unknown>;
+  if (o.type === "link" && typeof (o.attrs as { href?: unknown } | undefined)?.href === "string") {
+    out.push((o.attrs as { href: string }).href);
+  }
+  for (const v of Object.values(o)) if (typeof v === "object") collectHrefs(v, out);
+}
+
+type AnalysisDoc = {
+  _id: Types.ObjectId;
+  title: string;
+  slug: string;
+  status: PostStatus;
+  authorId: Types.ObjectId;
+  excerpt: string;
+  seo?: { title?: string; description?: string };
+  text?: string;
+  content: { doc: unknown };
+  updatedAt: Date;
+};
+
+/** Content facts for the moderation analyzer. No permission check: callers authorize themselves. */
+export async function getPostForAnalysis(id: string): Promise<PostForAnalysis | null> {
+  if (!Types.ObjectId.isValid(id)) return null;
+  const d = await Posts().findOne({ _id: id, deletedAt: null }).select("+text").lean<AnalysisDoc>();
+  if (!d) return null;
+  const links: string[] = [];
+  collectHrefs(d.content.doc, links);
+  return {
+    id: d._id.toString(),
+    title: d.title,
+    slug: d.slug,
+    status: d.status,
+    authorId: d.authorId.toString(),
+    excerpt: d.excerpt,
+    seoTitle: d.seo?.title ?? "",
+    seoDescription: d.seo?.description ?? "",
+    text: d.text ?? "",
+    links,
+    updatedAt: d.updatedAt,
+  };
+}
+
+export interface PostComparisonDTO {
+  id: string;
+  title: string;
+  status: PostStatus;
+  text: string;
+  path: string;
+}
+
+/** Title, status and text of other posts, for exact similarity checks of duplicate candidates. */
+export async function listPostsForComparison(ids: string[]): Promise<PostComparisonDTO[]> {
+  const valid = ids.filter((id) => Types.ObjectId.isValid(id));
+  if (valid.length === 0) return [];
+  const docs = await Posts()
+    .find({ _id: { $in: valid }, deletedAt: null })
+    .select("+text title status slug")
+    .lean<{ _id: Types.ObjectId; title: string; status: PostStatus; text?: string; slug: string }[]>();
+  return docs.map((d) => ({
+    id: d._id.toString(),
+    title: d.title,
+    status: d.status,
+    text: d.text ?? "",
+    path: `/admin/posts/${d._id.toString()}`,
+  }));
+}
+
+/** Ids of every non-deleted post with this exact title hash source (used for title duplicates). */
+export async function listRecentPostTitles(
+  excludeId: string,
+  limit = 2000,
+): Promise<{ id: string; title: string; status: PostStatus }[]> {
+  const rows = await Posts()
+    .find({ deletedAt: null, _id: { $ne: excludeId } }, { title: 1, status: 1 })
+    .sort({ _id: -1 })
+    .limit(limit)
+    .lean<{ _id: Types.ObjectId; title: string; status: PostStatus }[]>();
+  return rows.map((r) => ({ id: r._id.toString(), title: r.title, status: r.status }));
+}
+
+/** Recent activity of an author, for abuse signals. */
+export async function getAuthorRecentActivity(
+  authorId: string,
+  now = new Date(),
+): Promise<{ createdLastHour: number; rejectedLast30Days: number }> {
+  if (!Types.ObjectId.isValid(authorId)) return { createdLastHour: 0, rejectedLast30Days: 0 };
+  const id = new Types.ObjectId(authorId);
+  const [createdLastHour, rejectedLast30Days] = await Promise.all([
+    Posts().countDocuments({ authorId: id, createdAt: { $gte: new Date(now.getTime() - 3_600_000) } }),
+    Posts().countDocuments({
+      authorId: id,
+      status: "rejected",
+      deletedAt: null,
+      updatedAt: { $gte: new Date(now.getTime() - 30 * 86_400_000) },
+    }),
+  ]);
+  return { createdLastHour, rejectedLast30Days };
+}
+
+/** Which of these posts still exist (not in the trash). */
+export async function listExistingPostIds(ids: string[]): Promise<Set<string>> {
+  const valid = ids.filter((id) => Types.ObjectId.isValid(id));
+  if (valid.length === 0) return new Set();
+  const rows = await Posts()
+    .find({ _id: { $in: valid }, deletedAt: null }, { _id: 1 })
+    .lean<{ _id: Types.ObjectId }[]>();
+  return new Set(rows.map((r) => r._id.toString()));
+}

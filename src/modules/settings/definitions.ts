@@ -26,6 +26,13 @@ export const SETTINGS = {
       publishOnApprove: z.boolean().default(false),
     }),
   },
+  analytics: {
+    permission: "settings.site",
+    schema: z.object({
+      /** Turn first-party collection off; existing data stays. */
+      enabled: z.boolean().default(true),
+    }),
+  },
   comments: {
     permission: "settings.site",
     schema: z.object({
@@ -38,6 +45,23 @@ export const SETTINGS = {
       moderation: z.enum(["first", "all", "none"]).default("first"),
       /** Comments with more links than this are held for review. */
       maxLinks: z.number().int().min(0).max(10).default(2),
+    }),
+  },
+  moderation: {
+    permission: "moderation.rules.manage",
+    schema: z.object({
+      /** Turn automatic analysis off; user reports and manual review keep working. */
+      enabled: z.boolean().default(true),
+      /** Scores from here are queued for review with a badge. */
+      mediumThreshold: z.number().int().min(5).max(95).default(35),
+      /** Scores from here are queued as high priority; comments are also held. */
+      highThreshold: z.number().int().min(10).max(100).default(70),
+      /** Share of matching 5-word phrases (0.5–0.95) that counts as a near duplicate. */
+      duplicateSimilarity: z.number().min(0.5).max(0.95).default(0.7),
+      /** Articles shorter than this many words get a "thin content" signal. */
+      thinContentWords: z.number().int().min(20).max(1000).default(120),
+      /** Extra phrases that raise the spam score (case-insensitive, whole words). */
+      blockedPhrases: z.array(z.string().trim().min(3).max(60)).max(100).default([]),
     }),
   },
 } as const satisfies Record<string, { permission: Permission; schema: z.ZodObject }>;

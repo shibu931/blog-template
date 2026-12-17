@@ -110,6 +110,17 @@ Report vulnerabilities privately to the project owner. Do not open public issues
 | Comments | Registered users only; plain text rendered by React (escaped); length and control characters cleaned; first-comment and link holds; moderation needs `comment.moderate`, audited; held, rejected and spam comments never reach the public list; duplicate submit collapses; own-edit window and re-check. | `comments/service.ts` | integration + e2e |
 | Autosave | An autosave older than the saved post is ignored. | `posts/service.ts` | integration |
 
+### Phase 9 — Analytics
+
+| Area | Control | Where | Tested |
+|---|---|---|---|
+| Privacy | No cookies; the visitor id is a keyed hash of day + IP + UA with a per-day key; IP and UA are never stored; query strings are dropped from paths (only `utm_*` on arrival); no user ids; DNT and GPC are honoured by the script and the server. | `classify.ts`, `collect.ts`, `app/api/collect` | unit + integration + e2e |
+| Input | Strict Zod schema (closed event set, bounded strings, ≤ 20 events, ≤ 16 KB); malformed input is 400; foreign origins and bots get a silent 204. | `schemas.ts`, route | unit + e2e |
+| Integrity | Post/author/category come from the server's own path lookup of *public* posts, never from the client; comment/like/bookmark events are server-recorded; idempotent by event id. | `collect.ts` | integration |
+| Abuse | Per-IP rate limit (hashed key, no raw IP stored); analytics can be switched off. | `app/api/collect`, settings | integration |
+| Access | Site, real-time, export: `analytics.site`; post reports: any, or own with `analytics.post.own`; author reports: any, or own. Others get forbidden / not found. CSV cells starting with `= + - @` are neutralised. | `queries.ts`, export route | integration + e2e |
+| Retention | Raw events and sessions expire after 180 days (TTL index). | `model.ts` | — |
+
 ### Known limitations (tracked)
 
 - **Public-page CSP allows `'unsafe-inline'` scripts**, because nonces force dynamic rendering of cached pages. Mitigation: public pages never render unsanitized HTML (Phase 5/7). `/admin` and `/account` have the strict nonce CSP (Phase 3).
@@ -130,3 +141,15 @@ Report vulnerabilities privately to the project owner. Do not open public issues
 5. Never render user HTML except through the sanitizer (Phase 5). Post content is rendered from the validated document by `src/editor/render.tsx`, never with `dangerouslySetInnerHTML`.
 6. Outbound HTTP to user-supplied URLs must go through the SSRF-safe fetch helper (Phase 8/11).
 7. Public code reads posts only through `src/modules/posts/public.ts` (`publicPostFilter`); never query `posts` for readers directly.
+
+### Phase 10 — Moderation & quality
+
+| Area | Control | Where | Tested |
+|---|---|---|---|
+| Authority | Analysis only scores and queues; it never edits, hides, rejects or publishes. Unapproved posts stay non-public whatever the score. | `service.ts` | integration |
+| Access | Queue: `moderation.queue`; decisions: `moderation.decide` (comments also `comment.moderate`); rules: `moderation.rules.manage` (moderators cannot change scoring). Authors and readers get 403/404. | `service.ts`, `defineAction`, pages | integration + e2e |
+| Privacy of matches | Authors are told only that a similar article exists; the matched article (which may be another author's draft) is shown to moderators only. Reporter names are visible to moderators, never to the reported author. The accounts queue shows display names only. | `service.ts` | integration |
+| Integrity | Each decision commits the item change, an insert-only `moderationActions` row and an audit entry together. One open report per user and subject; one open system item per subject and queue (unique partial indexes). | `model.ts`, `service.ts` | integration |
+| Abuse of reports | Reporting needs a signed-in user, is rate limited (20/hour), refuses own content and non-public targets, and a high number of independent reports only raises priority. | `createReport` | integration |
+| Input | Report text and moderator notes are bounded plain text rendered as text; blocked phrases are bounded (≤ 100 × 60 chars) and matched on normalised words, never as regular expressions. | `shared.ts`, `detectors.ts` | unit |
+| Fairness | Scores come with explanations; moderators can mark false positives (suppresses the same item until the content changes); content is never described as machine-written. | `analyzer.ts` | unit |

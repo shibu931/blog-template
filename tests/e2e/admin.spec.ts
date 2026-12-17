@@ -36,7 +36,7 @@ test("super admin sees the full shell under the strict CSP", async ({ page }) =>
   await expect(page.getByRole("heading", { name: "Sign-ups per day" })).toBeVisible();
 
   // Chart has a table view with the same numbers.
-  await page.getByRole("button", { name: "Show table" }).click();
+  await page.getByRole("button", { name: "Show table" }).first().click();
   await expect(page.getByRole("columnheader", { name: "Day (UTC)" })).toBeVisible();
 
   expect(pageErrors).toEqual([]);

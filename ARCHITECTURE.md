@@ -756,6 +756,23 @@ Article URLs are `/content/[slug]`; listing at `/content`; categories `/category
 - **Checks, SEO and writing panels** update live from the form: word count and reading time, heading order, excerpt/category/tags, SEO title and description length, focus keyword in title and body, links; a search-result preview; Flesch readability and frequent words. `WritingAssistant` has a local implementation; grammar, rewrite and summarize report "unsupported" instead of pretending.
 - **Deferred from Phase 5 (decided):** images, figures and galleries (media library, Phase 8); the internal-link picker (needs public lookup, Phase 7); embeds beyond YouTube/Vimeo; an IndexedDB mirror of the autosave (server autosave only); forcing Simple mode per role; an in-editor preview with the public theme (the Preview button switches the editor to a read-only article view; the themed preview arrives with Phase 7).
 
+### 16.14 Findings and conventions from Phase 10
+- **Pipeline as built:** post saved/transitioned → `moderation.analyzePost` job (enqueued with a dedupe key, drained in `after()`; the daily cron is the backstop) → fingerprint + duplicate search → detectors → `spamDetections` row (one per content version) → per-queue `moderationReports` item when that queue's sub-score reaches the review threshold, cleared automatically when a re-analysis no longer finds the problem. Comments are screened synchronously before they go live.
+- **Signals, not verdicts:** each signal has a code, severity (0–1), weight (points), a plain explanation and optional evidence. Score = clamp(Σ weight × severity, 0, 100); bands from the configured thresholds. Wording never claims content is machine-written.
+- **Queues:** duplicates, spam & quality (both from analysis), reader reports, suspicious accounts (live aggregate). One open system item per subject and queue and one open report per user and subject are enforced by partial unique indexes.
+- **Decisions** (dismiss, false positive, handled, escalate, mark comment as spam) write the item update, an immutable `moderationActions` row and the audit entry in one transaction. Approving or rejecting a post stays in the post workflow.
+- **Cycles avoided:** posts never import moderation (they enqueue by job name); comments import only the pure screening API; moderation reaches comments through lazy imports.
+- **Cleanup:** `enqueueJob` now registers all job handlers on first use, so web processes can enqueue jobs the cron route later runs.
+
+### 16.13 Findings and conventions from Phase 9
+- **Pipeline as built:** `/t.js` → `POST /api/collect` (≤16 KB, strict Zod, bots/DNT/GPC/foreign origins dropped with a silent 204, per-IP rate limit) → `analyticsEvents` (idempotent upsert on `eventId`) and `analyticsSessions` → daily `analyticsAggregates` (one row per day × dimension × key; replace-on-recompute) → dashboards. Dimensions: site, page, post, author, category, source, referrer, campaign, device, country, search.
+- **Where the data lives:** the `analytics` connection (falls back to the content database when `ANALYTICS_MONGODB_URI` is not set). Raw events and sessions expire after 180 days (TTL); aggregates stay.
+- **Post attribution is server-side:** the path is resolved to a *public* post; the client never sends post, author or category ids.
+- **Server events:** likes, bookmarks and comments are recorded by their services (`recordServerEvent`), never by the browser.
+- **Metrics:** bounce = one page view and under 10 s engaged; engaged = 10 s engaged, 2+ page views or an action; completion = scrolled 90% with active time ≥ 40% of the reading time (min 10 s). Active time counts only while the tab is visible and the reader recently interacted.
+- **Cache Components:** the tracker is a plain script tag on public pages; nothing in the cached article depends on analytics.
+- **Deferred (decided):** HLL sketches, consent cookie, hourly/monthly grains, author score. The design in §7 remains the target.
+
 ### 16.12 Findings and conventions from Phase 8
 - **Storage.** `StorageAdapter` gained a `mongo` driver (`storageBlobs`). `lean()` returns BSON `Binary` for Buffer fields, so reads convert it. Presigned S3/R2 uploads were deferred: they need credentials this deployment doesn't have, and 4 MB covers blog images.
 - **Pipeline.** Server Action (FormData) → size check → magic-byte format sniff → sharp decode (`limitInputPixels` 40 MP) → EXIF-rotate → resize to ≤3 widths → WebP → store → `media` row. Failures after writing remove the written objects. Same bytes from the same user return the existing row.

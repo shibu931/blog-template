@@ -18,6 +18,8 @@ export type NavIcon =
   | "writing"
   | "media"
   | "comments"
+  | "moderation"
+  | "analytics"
   | "theme";
 
 export interface NavItem {
@@ -86,6 +88,13 @@ export const ADMIN_NAV: NavGroup[] = [
         keywords: ["moderation", "replies", "spam"],
       },
       {
+        title: "Moderation",
+        href: "/admin/moderation",
+        icon: "moderation",
+        anyOf: ["moderation.queue"],
+        keywords: ["review", "spam", "reports", "flagged"],
+      },
+      {
         title: "Media",
         href: "/admin/media",
         icon: "media",
@@ -93,6 +102,18 @@ export const ADMIN_NAV: NavGroup[] = [
         keywords: ["images", "uploads", "library"],
       },
       { title: "Tags", href: "/admin/tags", icon: "tags", anyOf: ["tag.manage"], keywords: ["labels", "taxonomy"] },
+    ],
+  },
+  {
+    label: "Insights",
+    items: [
+      {
+        title: "Analytics",
+        href: "/admin/analytics",
+        icon: "analytics",
+        anyOf: ["analytics.site"],
+        keywords: ["traffic", "visitors", "pageviews", "stats"],
+      },
     ],
   },
   {

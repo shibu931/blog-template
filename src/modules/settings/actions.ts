@@ -37,3 +37,29 @@ export const updateCommentSettingsAction = defineAction({
     return value;
   },
 });
+
+export const updateAnalyticsSettingsAction = defineAction({
+  name: "settings.updateAnalytics",
+  access: { permissions: [SETTINGS.analytics.permission] },
+  input: SETTINGS.analytics.schema,
+  handler: async ({ input, auth }) => {
+    const value = await updateSettings(auth.actor, "analytics", input);
+    revalidatePath("/admin/settings");
+    return value;
+  },
+});
+
+export const updateModerationSettingsAction = defineAction({
+  name: "settings.updateModeration",
+  access: { permissions: [SETTINGS.moderation.permission] },
+  input: SETTINGS.moderation.schema.refine((v) => v.highThreshold > v.mediumThreshold, {
+    message: "The high threshold must be above the medium one.",
+    path: ["highThreshold"],
+  }),
+  handler: async ({ input, auth }) => {
+    const value = await updateSettings(auth.actor, "moderation", input);
+    revalidatePath("/admin/settings");
+    revalidatePath("/admin/moderation");
+    return value;
+  },
+});

@@ -197,6 +197,32 @@ All under `/admin`: rendered per request, strict nonce CSP, `noindex`. Without a
 
 The Overview shows post counts (published, pending review, scheduled, drafts) to anyone who can read posts, scoped like the post list.
 
+## Moderation (Phase 10)
+
+| Action / page | Access | Notes |
+|---|---|---|
+| `createReportAction` | `report.create` | `{subjectType: post|comment, subjectId, reason, details?}`; public targets only; own content refused; a repeat report is a no-op (`created: false`); 20/hour. |
+| `listQueueAction` | `moderation.queue` | `{queue: duplicates|spam|reports, status: open|closed, cursor?}`; items carry signals and (for duplicates) the matched content. |
+| `listSuspiciousAccountsAction` | `moderation.queue` | Accounts with ≥ 3 and ≥ 50 % rejected/spam comments in 30 days (names only, no email). |
+| `resolveItemAction` | `moderation.decide` | `{id, decision: dismiss|false_positive|resolve|escalate, note?}`; 409 when already handled. |
+| `markCommentSpamAction` | `moderation.decide` + `comment.moderate` | Marks the comment as spam and closes its items. |
+| `updateModerationSettingsAction` | `moderation.rules.manage` | Thresholds (high must exceed medium), similarity, thin-content words, extra phrases. |
+| `/admin/moderation`, `/admin/moderation/rules` | `moderation.queue`; rules: `moderation.rules.manage` | Others get the 404 page. |
+| Job `moderation.analyzePost` | internal | `{postId}`; idempotent. |
+
+## Analytics (Phase 9)
+
+| Endpoint | Access | Notes |
+|---|---|---|
+| `GET /t.js` | public | The tracker script (about 2 KB). Silent under Do Not Track / Global Privacy Control. |
+| `POST /api/collect` | public | `{v:1, sid, events:[{id,type,path,…}]}`, ≤ 20 events, ≤ 16 KB, `text/plain` or JSON. 204 always for valid input (dropped traffic too), 400 invalid JSON/shape, 413 too large, 429 rate limited. |
+| `GET /api/export/analytics?report=posts|daily|channels|referrers|campaigns|countries&from&to` | `analytics.site` | CSV, formula-safe, 20/hour. |
+| `getRealtimeAction` | `analytics.site` | Last 30 minutes. |
+| `/admin/analytics`, `/admin/analytics/posts/[id]` | `analytics.site`; post pages: `analytics.post.any` or own posts with `analytics.post.own` | Range via `from`/`to` (UTC days). |
+| `/admin/author` (traffic section) | `analytics.author.own` | Own readers and top posts. |
+
+Settings: `updateAnalyticsSettingsAction` (`settings.site`): `enabled`.
+
 ## Pages (dashboard, Phase 8)
 
 | Path | Permission | Notes |

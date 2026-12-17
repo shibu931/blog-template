@@ -287,3 +287,31 @@ export async function listPublicPostsByIds(ids: string[], now = new Date()): Pro
   const byId = new Map(summaries.map((s) => [s.id, s]));
   return valid.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
 }
+
+export interface PostAnalyticsRef {
+  id: string;
+  authorId: string;
+  categoryId: string | null;
+}
+
+/** Attribution ids for analytics events: by public slug (page views) or by id (server events). */
+export async function getPostAnalyticsRef(
+  by: { slug: string } | { id: string },
+  now = new Date(),
+): Promise<PostAnalyticsRef | null> {
+  const filter =
+    "slug" in by
+      ? slugSchema.safeParse(by.slug).success
+        ? { ...publicPostFilter(now), "live.slug": by.slug }
+        : null
+      : Types.ObjectId.isValid(by.id)
+        ? { ...publicPostFilter(now), _id: by.id }
+        : null;
+  if (!filter) return null;
+  const doc = await Posts()
+    .findOne(filter, { authorId: 1, "live.categoryId": 1 })
+    .lean<{ _id: Types.ObjectId; authorId: Types.ObjectId; live: { categoryId?: Types.ObjectId | null } }>();
+  return doc
+    ? { id: doc._id.toString(), authorId: doc.authorId.toString(), categoryId: doc.live.categoryId?.toString() ?? null }
+    : null;
+}

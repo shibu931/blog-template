@@ -1,4 +1,6 @@
 import "server-only";
+import { registerAnalyticsJobs } from "@/modules/analytics";
+import { registerModerationJobs } from "@/modules/moderation";
 import { registerPostJobs } from "@/modules/posts";
 
 /**
@@ -15,4 +17,6 @@ export function registerAllJobs(): void {
   if (registered) return;
   registered = true;
   registerPostJobs();
+  registerAnalyticsJobs();
+  registerModerationJobs();
 }

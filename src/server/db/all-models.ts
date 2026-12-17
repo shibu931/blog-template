@@ -19,6 +19,14 @@ import { StorageBlobs } from "@/server/storage/mongo-model";
 import { Media } from "@/modules/media";
 import { Reactions } from "@/modules/reactions";
 import { Comments } from "@/modules/comments";
+import {
+  ContentFingerprints,
+  ContentParagraphs,
+  ModerationActions,
+  ModerationReports,
+  SpamDetections,
+} from "@/modules/moderation";
+import { AnalyticsAggregates, AnalyticsEvents, AnalyticsSessions } from "@/modules/analytics";
 
 /**
  * Every model accessor in the application. Used by `npm run db:sync-indexes` (and tests)
@@ -50,4 +58,12 @@ export const ALL_MODELS = [
   Media,
   Reactions,
   Comments,
+  AnalyticsEvents,
+  AnalyticsSessions,
+  AnalyticsAggregates,
+  SpamDetections,
+  ContentFingerprints,
+  ContentParagraphs,
+  ModerationReports,
+  ModerationActions,
 ] as const;

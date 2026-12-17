@@ -21,6 +21,10 @@ export {
 export {
   listPostsForAdmin,
   countPostsUsingMedia,
+  getPostBasics,
+  listPostBasics,
+  listPostIdsByAuthor,
+  type PostBasics,
   getMediaUsage,
   listUsedMediaIds,
   countPostsByStatus,
@@ -32,6 +36,13 @@ export {
   compareRevisions,
   listAuthorFilterOptions,
   readsAllPosts,
+  getPostForAnalysis,
+  getAuthorRecentActivity,
+  listExistingPostIds,
+  listPostsForComparison,
+  listRecentPostTitles,
+  type PostForAnalysis,
+  type PostComparisonDTO,
   type PostListQuery,
 } from "./queries";
 export {
@@ -44,6 +55,8 @@ export {
   getPublicCategoryCounts,
   getPublicAuthorCounts,
   getPublicPostRefs,
+  getPostAnalyticsRef,
+  type PostAnalyticsRef,
   listPublicPostsByIds,
   type PublicPostRef,
   type PublicListQuery,

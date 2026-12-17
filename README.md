@@ -2,7 +2,7 @@
 
 A customizable blog CMS with an admin dashboard, editorial workflow, rich-text editor, first-party analytics, moderation and duplicate detection. Built with Next.js 16 (App Router, Cache Components), TypeScript, Tailwind CSS v4, shadcn/ui and MongoDB Atlas, and deployed on Vercel.
 
-**Status:** Phases 1–8 complete (foundation, authentication & roles, admin dashboard shell, content core, rich text editor, author profiles and following, themed public website with search, media library, comments, likes and bookmarks). See [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md).
+**Status:** Phases 1–10 complete (foundation, authentication & roles, admin dashboard shell, content core, rich text editor, author profiles and following, themed public website with search, media library, comments, likes and bookmarks, first-party analytics, moderation queues with duplicate and spam detection). See [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md).
 
 | Document | Contents |
 |---|---|
