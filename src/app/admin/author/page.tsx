@@ -8,7 +8,11 @@ import { StatCard } from "@/components/shared/stat-card";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDate } from "@/lib/format";
+import { resolveDayRange } from "@/lib/date-range";
+import { getAuthorReport } from "@/modules/analytics";
+import { Kpis, RankedTable } from "@/modules/analytics/components/report-parts";
 import { getOwnAuthorProfile } from "@/modules/authors";
+import { can } from "@/modules/rbac";
 import { getAuthorPostStats, STATUS_LABELS } from "@/modules/posts";
 import { PostStatusBadge } from "@/modules/posts/components/status-badge";
 import { requireAdminPage } from "../_lib/guard";
@@ -22,6 +26,8 @@ export default async function AuthorDashboardPage() {
     return <EmptyState icon={PenLine} title="No author profile" description="Your role can't write posts." />;
   }
   const stats = await getAuthorPostStats(actor, profile.id);
+  const range = resolveDayRange({}, new Date());
+  const traffic = can(actor, "analytics.author.own") ? await getAuthorReport(actor, profile.id, range) : null;
   const inFlight = stats.byStatus.pending_review + stats.byStatus.approved + stats.byStatus.scheduled;
 
   return (
@@ -53,8 +59,7 @@ export default async function AuthorDashboardPage() {
         <CardHeader>
           <CardTitle as="h2">Recent posts</CardTitle>
           <CardDescription>
-            {stats.total.toLocaleString("en-US")} posts · {stats.words.toLocaleString("en-US")} words in total. Views
-            and reading time arrive with analytics.
+            {stats.total.toLocaleString("en-US")} posts · {stats.words.toLocaleString("en-US")} words in total.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -78,6 +83,13 @@ export default async function AuthorDashboardPage() {
           <p className="sr-only">{Object.values(STATUS_LABELS).join(", ")}</p>
         </CardContent>
       </Card>
+      {traffic && (
+        <>
+          <h2 className="text-sm font-medium text-muted-foreground">Readers, last {range.days} days (UTC)</h2>
+          <Kpis totals={traffic.totals} previous={traffic.previous} periodLabel={`previous ${range.days} days`} />
+          <RankedTable title="Your most read posts" rows={traffic.posts} first="Post" article />
+        </>
+      )}
     </>
   );
 }

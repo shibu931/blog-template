@@ -1,5 +1,6 @@
 import "server-only";
 import { Types } from "mongoose";
+import { recordServerEvent } from "@/modules/analytics";
 import { getPublicPostRefs, listPublicPostsByIds, type PublicPostSummaryDTO } from "@/modules/posts";
 import { can, type Actor } from "@/modules/rbac";
 import { errors } from "@/server/errors";
@@ -20,8 +21,10 @@ export async function setReaction(actor: Actor, input: unknown): Promise<Reactio
     targetId: new Types.ObjectId(postId),
     type,
   };
-  if (on) await Reactions().updateOne(key, { $setOnInsert: key }, { upsert: true });
-  else await Reactions().deleteOne(key);
+  if (on) {
+    const res = await Reactions().updateOne(key, { $setOnInsert: key }, { upsert: true });
+    if (res.upsertedCount > 0) await recordServerEvent(type, postId);
+  } else await Reactions().deleteOne(key);
   return getReactionState(actor, { postId });
 }
 

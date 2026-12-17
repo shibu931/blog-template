@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { env } from "@/env";
+import { rollupRecentDays } from "@/modules/analytics";
 import { publishDueScheduledPosts } from "@/modules/posts";
 import { errors, isExpectedError, toHttpResponse } from "@/server/errors";
 import { getRequestId, hasBearerSecret } from "@/server/http";
@@ -25,8 +26,9 @@ async function handle(request: Request): Promise<Response> {
     const result = await drainJobs({ budgetMs: 45_000 });
     // Safety net for scheduled posts whose job was never enqueued (see posts/service.ts).
     const scheduledSettled = await publishDueScheduledPosts();
-    log.info({ ...result, scheduledSettled }, "cron tick finished");
-    return Response.json({ ...result, scheduledSettled }, { headers: { "cache-control": "no-store" } });
+    const rolledUp = await rollupRecentDays();
+    log.info({ ...result, scheduledSettled, rolledUp }, "cron tick finished");
+    return Response.json({ ...result, scheduledSettled, rolledUp }, { headers: { "cache-control": "no-store" } });
   } catch (err) {
     if (!isExpectedError(err)) log.error({ err }, "cron tick failed");
     return toHttpResponse(err);

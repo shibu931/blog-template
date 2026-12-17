@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { formatIsoDay, previousRange, resolveDayRange } from "@/lib/date-range";
 import { formatNumber } from "@/lib/format";
 import { flattenSearchParams } from "@/lib/search-params";
+import { getSiteReport } from "@/modules/analytics";
 import { countAuditEvents } from "@/modules/audit";
 import { countPostsByStatus, readsAllPosts } from "@/modules/posts";
 import { can } from "@/modules/rbac";
@@ -35,7 +36,8 @@ export default async function OverviewPage({ searchParams }: PageProps<"/admin">
     canAudit ? countAuditEvents(actor, range) : null,
     canPosts ? countPostsByStatus(actor) : null,
   ]);
-  const hasRangeData = canUsers || canAudit;
+  const traffic = can(actor, "analytics.site") ? await getSiteReport(actor, range) : null;
+  const hasRangeData = canUsers || canAudit || !!traffic;
 
   return (
     <>
@@ -141,18 +143,37 @@ export default async function OverviewPage({ searchParams }: PageProps<"/admin">
         </Card>
       )}
 
-      {can(actor, "analytics.site") && (
+      {traffic && (
         <Card>
           <CardHeader>
             <CardTitle as="h2">Site traffic</CardTitle>
-            <CardDescription>Views, visitors and sources.</CardDescription>
+            <CardDescription>
+              Page views per day.{" "}
+              <Link href="/admin/analytics" className="underline">
+                Open analytics
+              </Link>
+            </CardDescription>
           </CardHeader>
           <CardContent>
-            <EmptyState
-              icon={BarChart3}
-              title="No traffic data yet"
-              description="Traffic analytics are not collecting on this site yet, so there is nothing to show."
-            />
+            {traffic.totals.pageviews === 0 && traffic.previous.pageviews === 0 ? (
+              <EmptyState
+                icon={BarChart3}
+                title="No visits recorded yet"
+                description="Page views appear here as soon as readers open your site."
+              />
+            ) : (
+              <>
+                <p className="mb-3 text-sm text-muted-foreground">
+                  {formatNumber(traffic.totals.pageviews)} page views and {formatNumber(traffic.totals.sessions)}{" "}
+                  sessions in the last {range.days} days.
+                </p>
+                <DailyColumnChart
+                  data={traffic.daily.map((d) => ({ day: d.day, count: d.pageviews }))}
+                  seriesLabel="Page views"
+                  caption="Page views per day"
+                />
+              </>
+            )}
           </CardContent>
         </Card>
       )}

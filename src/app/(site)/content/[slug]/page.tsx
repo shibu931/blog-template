@@ -70,6 +70,7 @@ async function Article({ params }: Pick<PageProps<"/content/[slug]">, "params">)
       {theme.article.showProgress && canRead && <ReadingProgress />}
       <div className={`mx-auto grid gap-10 ${showToc ? "lg:grid-cols-[minmax(0,1fr)_14rem]" : ""}`}>
         <article
+          data-reading-min={post.readingTimeMin}
           className="mx-auto flex w-full min-w-0 flex-col gap-8"
           style={{ maxWidth: "var(--site-content-width)" }}
         >

@@ -69,6 +69,7 @@ export async function SiteFrame({ children }: { children: ReactNode }) {
         </div>
       </header>
       <div className="flex flex-1 flex-col">{children}</div>
+      {!preview && <script src="/t.js" defer />}
       <footer className="border-t">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-4 py-8 text-sm text-muted-foreground sm:px-6">
           {footer.links.length > 0 && (

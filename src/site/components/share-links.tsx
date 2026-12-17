@@ -25,6 +25,7 @@ export function ShareLinks({ url, title }: { url: string; title: string }) {
           href={l.href}
           target={l.href.startsWith("mailto:") ? undefined : "_blank"}
           rel="noopener noreferrer"
+          data-share={l.label.toLowerCase()}
           className="rounded-full border px-3 py-1 hover:bg-muted"
         >
           {l.label}
@@ -32,6 +33,7 @@ export function ShareLinks({ url, title }: { url: string; title: string }) {
       ))}
       <button
         type="button"
+        data-share="copy"
         className="inline-flex items-center gap-1 rounded-full border px-3 py-1 hover:bg-muted"
         onClick={async () => {
           try {
