@@ -139,8 +139,22 @@ Report vulnerabilities privately to the project owner. Do not open public issues
 3. Never return Mongoose documents to the client; map to a DTO for the audience.
 4. Never log request bodies, tokens or passwords; add new sensitive field names to the logger's redact list.
 5. Never render user HTML except through the sanitizer (Phase 5). Post content is rendered from the validated document by `src/editor/render.tsx`, never with `dangerouslySetInnerHTML`.
-6. Outbound HTTP to user-supplied URLs must go through the SSRF-safe fetch helper (Phase 8/11).
+6. Outbound HTTP to user-supplied URLs must go through an SSRF-safe helper: `importer/fetch/safe-fetch.ts` (connect-time DNS check) or `server/ssrf.ts` (Phase 11 link checker).
 7. Public code reads posts only through `src/modules/posts/public.ts` (`publicPostFilter`); never query `posts` for readers directly.
+
+### Story Importer
+
+| Area | Control | Where | Tested |
+|---|---|---|---|
+| Access | `importer.manage` is Super Admin only (excluded from Admin by `SUPER_ADMIN_ONLY`); checked by every action and again by every service function; pages 404 for everyone else and the section is hidden from their navigation and breadcrumbs. | `rbac/permissions.ts`, `importer/service.ts`, pages | unit + integration + e2e |
+| SSRF | Every request (and every redirect hop) is re-validated: http(s) only, default ports, no credentials, no IP literals; DNS answers are checked **at connect time** (blocked private, loopback, link-local/metadata, CGNAT, multicast and mapped addresses), closing the DNS-rebinding gap of the Phase 11 checker. Wayback fetches are limited to `web.archive.org`; live fetches to domains with a profile that allows them. | `fetch/safe-fetch.ts`, `adapters/` | unit (mock transport + real socket refusal) |
+| Resource limits | 5 MB body cap while streaming, 20 s deadline (25 s for the archive), ≤ 5 redirects, HTML/JSON content types only; shared Wayback rate limit, per-domain live limit, per-user action limits. Extraction collapses wrapper chains and skips Readability on very deep trees, so hostile pages (5 000 levels, 20 000 elements, 500 KB attributes, one 12 000-word paragraph) finish in seconds. | `safe-fetch.ts`, `extract/clean.ts`, `pipeline.ts` | unit |
+| Untrusted HTML | Pages are parsed with linkedom (no script execution, no network); only text and basic marks become a closed-schema document that passes `prepareDocument`; scripts, styles, frames, forms, images and event handlers never reach a post. Raw HTML is stored compressed for the record and never rendered. | `extract/`, `editor/validate.ts` | unit |
+| No silent choices | A different snapshot, an archived redirect, a missing capture or a "for sale" page is reported for the Super Admin to choose; other parts are listed, never fetched. | `adapters/wayback.ts`, `service.ts` | unit + integration |
+| Rights | A post drafted from an import cannot be published, scheduled or republished until its rights are verified; the check sits in `makeLive`, the single path to a public copy. Verified statuses require evidence; who verified and when is recorded; withdrawing rights unschedules a scheduled draft and flags a public one. Every change is audited. | `posts/service.ts`, `importer/service.ts` | integration + e2e |
+| Integrity | Text is kept verbatim (no rewriting or censoring); the unedited extraction is stored separately and compared with the draft; one draft per import (claim lock, released on failure). | `service.ts` | integration |
+
+Known limitation: raw pages and extractions are kept indefinitely (the record is the provenance); on the Atlas free tier this counts against the 512 MB quota (≈ 0.1–1 MB per import).
 
 ### Phase 11 — SEO
 

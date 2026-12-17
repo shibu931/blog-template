@@ -86,11 +86,14 @@ The top level is the **working copy** (what editors edit). `live` is the **publi
 | visibility | `public \| unlisted \| members` | unlisted: by link only, never listed; members: signed-in readers |
 | seo | { title ≤70, description ≤160, canonicalUrl, focusKeyword, noindex } | |
 | source | { type: `original\|syndicated\|guest\|imported`, url, attribution } | content source info |
+| series | { title ≤160, part 1–999? } | multi-part stories; revisioned and copied to `live` |
+| contentWarnings | [`sexual_content\|strong_language\|violence\|non_consent\|abuse\|substance_use\|self_harm\|death`] | fixed list, stored in that order; revisioned and copied to `live` |
+| provenance | { importId → importRecords, rightsStatus, publishable }? | set only by the Story Importer; while `publishable` is false, publish/schedule/republish are refused |
 | status | `draft \| pending_review \| approved \| scheduled \| published \| rejected \| archived \| flagged` | `rejected` is shown as "Changes requested" |
 | flaggedFrom | status? | restored when a moderation flag is lifted |
 | scheduledAt | Date? | set while `scheduled` |
 | firstPublishedAt | Date? | first time the post was public (or scheduled to be) |
-| live | { revisionId, slug, title, subtitle, excerpt, content, derived, seo, categoryId, tagIds, visibility, publishedAt, updatedAt }? | **the only copy public code reads**; republishing keeps `publishedAt` and sets `updatedAt` |
+| live | { revisionId, slug, title, subtitle, excerpt, content, derived, seo, categoryId, tagIds, visibility, featuredMediaId, series, contentWarnings, publishedAt, updatedAt }? | **the only copy public code reads**; republishing keeps `publishedAt` and sets `updatedAt` |
 | headRevisionId, revisionCount | → postRevisions, number | latest revision and its number |
 | version | number | optimistic concurrency for saves/restores (`baseVersion`) |
 | editorialNotes | [{ by → users, text ≤1000, kind: note\|submit\|approve\|reject\|flag\|unflag, at }] (last 200 kept) | internal, never public |
@@ -107,13 +110,14 @@ Indexes:
 - `{'live.categoryId':1, 'live.publishedAt':-1}`, `{'live.tagIds':1, 'live.publishedAt':-1}` — public category/tag lists
 - `{categoryId:1}`, `{tagIds:1}` — counts, reassignment
 - `{status:1, scheduledAt:1}` partial `{status:'scheduled'}` — scheduler sweep
+- `{'provenance.importId':1}` sparse — posts drafted from an import
 
 Deferred to their phases: featured image and gallery (Phase 8 media), co-authors and author snapshots (Phase 6), moderation and stats sub-documents (Phases 9–10), full-text index (Phase 11 search), richer SEO fields (Phase 11).
 
 **postRevisions** ✅ *implemented (Phase 4)*
-`{ postId, number (per post), authorUserId, reason: 'create'|'save'|'restore', restoredFrom?: number, title, subtitle, slug, excerpt, content, text, wordCount, seo, meta{categoryId, tagIds, visibility}, contentHash, createdAt }`
+`{ postId, number (per post), authorUserId, reason: 'create'|'save'|'restore', restoredFrom?: number, title, subtitle, slug, excerpt, content, text, wordCount, seo, meta{categoryId, tagIds, visibility, series, contentWarnings}, contentHash, createdAt }`
 Indexes: `{postId:1, number:-1}` unique.
-A revision is written only when something it records changes (the hash of title, subtitle, slug, excerpt, document, SEO, category, tags, visibility). Workflow events (submit, approve, publish…) are recorded in the audit log and editorial notes, and `posts.live.revisionId` marks the published revision. Restoring writes a **new** revision (`reason: 'restore'`, `restoredFrom`); history is never rewritten or pruned. Content documents use `schemaVersion` 2 (a superset of 1; see ARCHITECTURE.md §16.9). Autosave drafts live in their own collection (`postAutosaves`), not in revisions.
+A revision is written only when something it records changes (the hash of title, subtitle, slug, excerpt, document, SEO, category, tags, visibility, series and content warnings; the last two enter the hash only when set, so older posts hash as before). Workflow events (submit, approve, publish…) are recorded in the audit log and editorial notes, and `posts.live.revisionId` marks the published revision. Restoring writes a **new** revision (`reason: 'restore'`, `restoredFrom`); history is never rewritten or pruned. Content documents use `schemaVersion` 2 (a superset of 1; see ARCHITECTURE.md §16.9). Autosave drafts live in their own collection (`postAutosaves`), not in revisions.
 
 **postAutosaves** ✅ *implemented (Phase 5)*
 `{ postId, userId, baseVersion, title, subtitle, excerpt, doc, savedAt }`
@@ -325,3 +329,11 @@ For very large hours, the `vids` set is replaced by a `$group` on `{postId, vid}
 - `seoLinkChecks` (content DB): `{url (unique), kind: internal|external|run, ok, status, detail, postIds[], checkedAt}`; one row per link found in live posts, replaced on each run; the single `run` row (`url: "__run__"`) records the last finish time.
 - `redirects`: unchanged schema; `source: "manual"` rows are created by the manager, `hits` and `lastHitAt` are now maintained on every resolved visit.
 - `websiteSettings` key `seo`: `{allowIndexing, extraDisallow[], sameAs[]}`.
+
+## Story Importer additions
+
+- `importSources` (content DB): `{name ≤80, domain (unique, lowercase, no www), allowLive, contentSelectors[≤20], removeSelectors[≤20], titleSelector, authorSelector, dateSelector, categorySelector, tagSelector, rightsHolder, permissionReference, permissionScope, notes}`. One profile per site; archived copies of the domain use it too. Live fetching needs `allowLive`.
+- `importRecords` (content DB): one row per import attempt. `{submittedUrl, normalizedUrl, source{kind: wayback|live, fetchUrl, originalUrl, originalHost, snapshotTimestamp, snapshotUrl, sourceId, sourceName}, status: extracted|drafted|needs_choice|failed, chain[], finalUrl, httpStatus, pageKind, method, confidence, metadata{title, subtitle, author, category, subcategory, tags[], publishedAt, description, seriesTitle, partNumber, previousUrl, nextUrl, relatedUrls[]}, stats{words, paragraphs, readingTimeMin}, warnings[{code, message}], duplicates[{level, postId?, importId?, title, similarity}], alternatives[{url, timestamp}], options, error, errorCode, htmlHash, textHash, fetchedAt, hasRaw, postId?, draftingAt?, rights{status: unverified|permission_verified|licensed|public_domain_verified|disputed|rejected, holder, reference, scope, notes, verifiedBy?, verifiedAt?}, attempts, importedBy}`.
+  Indexes: `{createdAt:-1}` · `{normalizedUrl:1, createdAt:-1}` · `{'source.snapshotUrl':1, fetchedAt:-1}` · `{textHash:1}` · `{postId:1}` sparse · `{status:1, createdAt:-1}`.
+  `draftingAt` is a short lock (5 min) so one import can never produce two drafts. A retry re-extracts in place until a draft exists; after that it creates a new record, so the draft's reference extraction never changes.
+- Storage (`storage()` adapter): `importer/<recordId>/raw.html.gz` (the fetched page, ≤ 5 MB before compression) and `importer/<recordId>/extracted.json` (`{doc, text}`, the unedited extraction used for comparison). Kept with the record; there is no automatic expiry.

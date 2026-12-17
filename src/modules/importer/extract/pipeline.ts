@@ -2,7 +2,7 @@ import { Readability } from "@mozilla/readability";
 import type { ExtractionMethod, ExtractionMode, ExtractedMetadata, IntegrityWarning, PageKind } from "../shared";
 import { blockText, elementToBlocks, LINE_BREAK, textToBlocks, wordCountOf, type Block, type Inline } from "./blocks";
 import { classifyPage } from "./classify";
-import { cleanDocument } from "./clean";
+import { cleanDocument, maxDepth } from "./clean";
 import { countWordsIn, parseDocument, safeSelectAll, textOf, type Doc } from "./dom";
 import { extractMetadata, type MetadataProfile } from "./metadata";
 
@@ -215,6 +215,8 @@ function trimEdges(blocks: Block[], meta: ExtractedMetadata): Block[] {
   return out;
 }
 
+const MAX_READABILITY_DEPTH = 300;
+
 export function extractStory(input: ExtractInput): ExtractResult {
   const raw = parseDocument(input.html);
   const classification = classifyPage(raw, input.httpStatus);
@@ -254,7 +256,9 @@ export function extractStory(input: ExtractInput): ExtractResult {
   if (wanted("profile") && input.profile?.contentSelectors?.length)
     candidates.push({ method: "profile", blocks: fromProfile(cleaned, input.profile.contentSelectors) });
   let byline: string | null = null;
-  if (wanted("readability")) {
+  // Readability slows down sharply on very deep trees; such pages use the other methods.
+  const tooDeep = !!cleaned.body && maxDepth(cleaned.body) > MAX_READABILITY_DEPTH;
+  if (wanted("readability") && !tooDeep) {
     const r = fromReadability(cleanedHtml);
     byline = r.byline;
     candidates.push({ method: "readability", blocks: r.blocks });

@@ -1,7 +1,7 @@
 # Development Progress
 
 ## Current phase
-**Phase 11 — SEO: complete in the scope listed below (2026-12-17), not yet committed.** Phase 10 (moderation) is `3c937ba`, Phase 9 (analytics) `8d49dc6`. Next: Phase 12 — hardening, documentation and release (awaiting go-ahead).
+**Story Importer (I1–I5): complete (2026-12-17).** I1 `5f54663`, I2 `9cd949b`, I3 `6e99f07`, I4 `0ceec5f`; I5 (hardening and docs) is the current change. Phase 11 (SEO) is `d424909`, Phase 10 (moderation) `3c937ba`, Phase 9 (analytics) `8d49dc6`. Next: awaiting instructions (Phase 12 — release hardening — or AI assistance for the importer, deferred).
 
 ## Completed
 
@@ -60,6 +60,14 @@
 | 2026-12-16 | 6 | Admin Authors list (search, verification filter, sort) and detail (edit, verify with notification, post figures) |
 | 2026-12-16 | 6 | Author dashboard "My writing" with real post figures; `getAuthorPostStats` scoped to the author and reviewers |
 | 2026-12-16 | 6 | Follows module (idempotent follow/unfollow, exact counts under concurrency) and `/account/following`; `/account/preferences` (editor mode) |
+
+## Files created / modified for the Story Importer
+- **I1 backend:** `src/modules/importer/` — `url.ts` (Wayback parsing, normalisation, address checks), `fetch/safe-fetch.ts` (SSRF-safe fetch with connect-time DNS check, size/time/redirect limits, charset decoding), `adapters/` (`wayback`, `live`), `extract/` (`dom`, `clean`, `blocks`, `metadata`, `classify`, `pipeline`), `model.ts` (`importSources`, `importRecords`), `service.ts`, `actions.ts`, `shared.ts`; permission `importer.manage` (Super Admin only); dependencies `linkedom`, `@mozilla/readability`, `undici`
+- **I2 dashboard:** `/admin/importer` (import form with live source detection and options), `/history` (status filter, retry, open draft), `/sources` (profiles), `/[id]` (result, raw text, retrieval, audit history); nav item "Story Importer"; breadcrumbs only name sections the viewer can open
+- **I3 drafts:** `createDraftFromImport` (claim lock, category suggestion, tags by name via `findOrCreateTagsByName`, imported source and attribution), `/admin/importer/[id]/compare` (word diff, shared `TextDiff` also used by revisions), `/admin/posts/[id]/preview` with shared article parts
+- **I4 rights:** rights panel and `setImportRights`; posts gain `series`, `contentWarnings`, `provenance`; publish guard in `makeLive`; `updateImportProvenance` (unschedules on withdrawn rights); editor fields and public display
+- **I5 hardening:** wrapper-chain collapsing and a Readability depth limit (a 5 000-level page went from 15.7 s to 0.35 s); hostile-page tests; action-level authorization tests; docs
+- Tests: `tests/unit/importer-extract.test.ts`, `importer-fetch.test.ts`, `importer-draft.test.ts`, `importer-hostile.test.ts`; `tests/integration/importer.test.ts`, `importer-actions.test.ts`, posts series/warnings tests; `tests/e2e/importer.spec.ts` (access, profiles, draft → preview → compare → rights; the e2e server seeds one import from a fixture page, no network)
 
 ## Files created / modified in Phase 11
 - `src/lib/jsonld.ts` (Organization, WebSite, Person, BlogPosting, BreadcrumbList, FAQPage builders; `serializeJsonLd` escapes `<` and line separators), `src/lib/sitemap.ts` (XML, index, 5 000-URL chunks), `src/server/ssrf.ts` (blocked-address check)

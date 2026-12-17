@@ -805,3 +805,13 @@ Article URLs are `/content/[slug]`; listing at `/content`; categories `/category
 - **The health report is computed on demand** from the live copies (bounded to 2 000 articles) plus the last link-check results; nothing is cached or stored, so it cannot go stale.
 - **Link check** results live in `seoLinkChecks` (one row per URL, replaced each run) with one `kind: "run"` row recording when the last run finished, so an empty site is not rechecked on every cron tick.
 - **Lint note:** `@next/next/no-html-link-for-pages` treats any path as a page once a catch-all exists; the one plain anchor to the `/api/theme-preview` route handler carries a justified disable comment.
+
+### 16.16 Story Importer (I1–I5)
+
+- **A separate module, reusing the post pipeline.** `src/modules/importer` fetches, extracts and records; drafts are made by `createPost` (validation, revisions, audit, taxonomy counts), duplicates by the moderation fingerprints, storage by the shared adapter. The importer never writes the `posts` collection itself.
+- **Adapters per source kind.** `wayback` (fetches the `id_` raw capture, reports snapshot changes, archived redirects and missing captures as choices) and `live` (only for profiles that allow it). Both go through `safeFetch`, which validates every hop and checks DNS answers at connect time with an undici `Agent` lookup hook.
+- **Extraction is a pure pipeline** (`extract/`): parse (linkedom) → classify (redirect, for sale, empty, ad-only, archive error) → clean (furniture, link-dense blocks, wrapper chains) → candidates (profile selectors, Readability, JSON-LD `articleBody`, text density) → choose (longest consistent result, agreement raises confidence) → trim title/byline lines → integrity warnings. It is unit-tested against fixture pages and hostile inputs.
+- **Provenance lives on the post, decided by the importer.** Posts store `provenance{importId, rightsStatus, publishable}` and only enforce `publishable` (in `makeLive`); the importer owns the meaning of rights statuses. This keeps the dependency one-way (importer → posts) while the guard cannot be bypassed by any publishing path.
+- **Series and content warnings are post fields**, revisioned and published like the rest of the working copy, so they follow the normal workflow (editing them on a published post changes the site only on republish).
+- **Preview** (`/admin/posts/[id]/preview`) renders the working copy with the same article parts as the public page (`site/components/article-parts.tsx`), so the two cannot drift.
+- **AI assistance was deferred** by decision; nothing in the importer calls a model.

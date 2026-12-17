@@ -225,6 +225,24 @@ The Overview shows post counts (published, pending review, scheduled, drafts) to
 | Job `seo.checkLinks` | internal | Idempotent; replaces the previous results. |
 | Any unowned address (catch-all) | public | Resolves enabled redirects and counts the hit; otherwise 404. |
 
+## Story Importer
+
+Every action needs `importer.manage`, held only by the Super Admin; the service checks it again. Admins, moderators, authors and signed-out users get `FORBIDDEN`/`UNAUTHENTICATED` and nothing is fetched or stored.
+
+| Action / page | Notes |
+|---|---|
+| `detectSourceAction` | `{url}` → the address that would be fetched, the original site and the matching profile; no network. 300/hour. |
+| `runImportAction` | `{url, options{mode: auto\|profile\|readability\|generic, sourceId?, extractMetadata, detectDuplicates, detectMultipart, integrityChecks}, refresh}`; fetches exactly one page (never other parts or another snapshot), extracts, checks duplicates and stores a review record. Never creates a post. Wayback: 15 fetches/min shared; live sites: 10/min per domain and only for profiles with `allowLive`. 60/hour. |
+| `retryImportAction` | `{id}`; refetches and re-extracts. 60/hour. |
+| `getImportAction`, `listImportsAction` | `{id}`; `{status?, page?}`. |
+| `listSourcesAction`, `saveSourceAction`, `deleteSourceAction` | Source profiles; selectors are validated; one profile per domain (409). Audited. |
+| `createDraftAction` | `{id, title, categoryId?, tags[≤20 names], attribution, series{title, part}}`; only for `extracted` imports, once (409 otherwise). Creates a **draft** through the normal post service with the text exactly as extracted; tags are reused by name or created. Audited. 60/hour. |
+| `setRightsAction` | `{id, status, holder, reference, scope, notes}`; `permission_verified`/`licensed` need holder and reference, `public_domain_verified` a reference. Updates the draft's publish permission in the same transaction; a scheduled draft whose rights are withdrawn is unscheduled (`unscheduled: true`); a public one is reported (`livePublic: true`) and left for the Super Admin to archive. Audited with before/after. 120/hour. |
+| `/admin/importer`, `/admin/importer/history`, `/admin/importer/sources`, `/admin/importer/[id]`, `/admin/importer/[id]/compare` | Super Admin only; everyone else gets the 404 page and no nav entry or breadcrumb names. |
+| `/admin/posts/[id]/preview` | Anyone who can open the post in the editor: the working copy in the public article template and site theme; no comments, analytics or site chrome; `noindex`. |
+
+Publishing guard (posts): `publish`, `schedule`, approve-with-publish and republish return `UNPROCESSABLE` for a post drafted from an import while its rights status is not `permission_verified`, `licensed` or `public_domain_verified`.
+
 ## Analytics (Phase 9)
 
 | Endpoint | Access | Notes |

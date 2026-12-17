@@ -148,6 +148,55 @@ function hiddenByStyle(el: Element): boolean {
   return style.includes("display:none") || style.includes("visibility:hidden");
 }
 
+const WRAPPERS = new Set(["DIV", "SPAN", "FONT", "CENTER", "SECTION"]);
+
+/** The single element child of `el` when it has nothing else but whitespace and comments. */
+function onlyChild(el: Element): Element | null {
+  let found: Element | null = null;
+  for (let n = el.firstChild; n; n = n.nextSibling) {
+    if (n.nodeType === 1) {
+      if (found) return null;
+      found = n as Element;
+    } else if (n.nodeType === 3 && (n.textContent ?? "").trim() !== "") return null;
+  }
+  return found;
+}
+
+/**
+ * Collapses chains of wrapper elements that each hold only one other wrapper (generated
+ * layouts nest thousands deep, which makes every later step slow). The element with
+ * attributes is kept, so class and id names used by profiles and Readability survive; no
+ * text is touched. Linear in the number of elements.
+ */
+export function collapseWrappers(root: Element): number {
+  let collapsed = 0;
+  for (const el of safeSelectAll(root, "div, span, font, center, section")) {
+    const parent = el.parentElement;
+    if (!parent || parent === root || !WRAPPERS.has(parent.tagName) || onlyChild(parent) !== el) continue;
+    if (parent.attributes.length === 0) {
+      parent.replaceWith(el);
+      collapsed++;
+    } else if (el.attributes.length === 0 && parent.tagName === el.tagName) {
+      while (el.firstChild) parent.insertBefore(el.firstChild, el);
+      el.remove();
+      collapsed++;
+    }
+  }
+  return collapsed;
+}
+
+/** Deepest element nesting under `root`, without recursion. */
+export function maxDepth(root: Element): number {
+  let max = 0;
+  const stack: [Element, number][] = [[root, 0]];
+  while (stack.length) {
+    const [el, d] = stack.pop()!;
+    if (d > max) max = d;
+    for (let c = el.firstElementChild; c; c = c.nextElementSibling) stack.push([c, d + 1]);
+  }
+  return max;
+}
+
 export interface CleanReport {
   removed: number;
   images: number;
@@ -159,6 +208,7 @@ export function cleanDocument(doc: Doc, extraRemove: string[] = []): CleanReport
   const body = doc.body;
   const report: CleanReport = { removed: 0, images: safeSelectAll(doc, "img, picture").length, keptGuarded: 0 };
   if (!body) return report;
+  collapseWrappers(body);
   const totalWords = countWordsIn(textOf(body)) || 1;
 
   const drop = (el: Element, guarded: boolean) => {
