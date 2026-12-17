@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { defineAction } from "@/server/actions/define-action";
 import { adminAuthorSchema, authorProfileSchema, verifyAuthorSchema } from "./schemas";
 import { setAuthorVerified, updateAuthorAsAdmin, updateOwnAuthorProfile } from "./service";
@@ -15,6 +15,8 @@ export const updateOwnAuthorProfileAction = defineAction({
   handler: async ({ input, auth }) => {
     const profile = await updateOwnAuthorProfile(auth.actor, input);
     revalidatePath("/account/author");
+    updateTag("authors");
+    updateTag("posts");
     return { slug: profile.slug };
   },
 });
@@ -27,6 +29,8 @@ export const updateAuthorAction = defineAction({
   handler: async ({ input, auth }) => {
     const profile = await updateAuthorAsAdmin(auth.actor, input);
     revalidatePath("/admin/authors");
+    updateTag("authors");
+    updateTag("posts");
     revalidatePath(`/admin/authors/${profile.id}`);
     return { slug: profile.slug };
   },
@@ -40,6 +44,8 @@ export const verifyAuthorAction = defineAction({
   handler: async ({ input, auth }) => {
     const profile = await setAuthorVerified(auth.actor, input);
     revalidatePath("/admin/authors");
+    updateTag("authors");
+    updateTag("posts");
     revalidatePath(`/admin/authors/${profile.id}`);
     return { verified: profile.verified };
   },

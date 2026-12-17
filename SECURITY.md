@@ -84,6 +84,18 @@ Report vulnerabilities privately to the project owner. Do not open public issues
 | Author figures | Post figures are returned only to the author themself or to roles that read any post / any author's analytics; others get `NOT_FOUND`. The admin author list, detail and edits re-check `author.manage` in the query/service, not only in the page. | `src/modules/posts/queries.ts`, `authors/queries.ts` | integration + e2e |
 | Following | Users follow only active authors, never themselves; follow and unfollow are idempotent and keep `followerCount` exact under concurrency (count changes with the row, in one transaction). A user lists and removes only their own follows. | `src/modules/follows` | integration |
 
+### Phase 7 — Public website & themes
+
+| Area | Control | Where | Tested |
+|---|---|---|---|
+| Theme input | Zod-validated JSON only: hex colours, enums, bounded lengths, links must be same-site paths or http(s). No custom CSS, HTML or JS, so a theme cannot inject script. Category references are checked on save. | `src/modules/themes/schemas.ts` | unit |
+| Theme permissions | Edit needs `theme.edit`, publish/rollback `theme.publish`, checked in the service and actions; publish and rollback are audited. A corrupt stored theme falls back to the default preset. | `themes/service.ts` | integration |
+| Preview | Draft theme shown only with Draft Mode on AND `theme.edit`; anonymous `mode=on` returns 404. | `api/theme-preview`, `site-frame.tsx` | e2e |
+| Public data | Only `live` copies of published, public/listed posts; unapproved, scheduled-in-future, deleted and archived posts are excluded. Author pages use a DTO without `userId`/status; inactive authors are hidden. | `posts/public.ts`, `authors/service.ts` | integration |
+| Search | `$text` over live copies only; the query is length-limited and never interpolated into a pipeline. | `posts/public.ts` | integration |
+| SEO rules | `noindex` for unlisted/members posts, posts that ask for it, search results and not-found pages; canonical and OG metadata built from live data. | `src/lib/seo.ts` | unit |
+| Cache | Cached loaders hold only public data; members-only bodies are rendered only to signed-in readers. Tag expiry on every mutating action. | `src/site/data.ts` | integration |
+
 ### Known limitations (tracked)
 
 - **Public-page CSP allows `'unsafe-inline'` scripts**, because nonces force dynamic rendering of cached pages. Mitigation: public pages never render unsanitized HTML (Phase 5/7). `/admin` and `/account` have the strict nonce CSP (Phase 3).

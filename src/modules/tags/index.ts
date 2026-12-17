@@ -5,6 +5,7 @@ export {
   listTags,
   searchTags,
   getTagsByIds,
+  getTagBySlug,
   setTagPostCounts,
   TAG_SORT_FIELDS,
 } from "./service";

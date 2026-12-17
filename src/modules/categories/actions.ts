@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { reassignCategoryPosts } from "@/modules/posts";
 import { defineAction } from "@/server/actions/define-action";
 import { withTransaction } from "@/server/db/transaction";
@@ -18,6 +18,8 @@ const LIMIT = { limit: 120, windowMs: 60_000 };
 function revalidate() {
   revalidatePath("/admin/categories");
   revalidatePath("/admin/posts");
+  updateTag("taxonomy");
+  updateTag("posts");
 }
 
 export const createCategoryAction = defineAction({

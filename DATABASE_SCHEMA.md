@@ -196,7 +196,9 @@ Retention: hourly 30 d (TTL on `expiresAt` set for hour grain only), daily/month
 
 **linkChecks** — `{ url, urlHash (unique), lastStatus, lastCheckedAt, error?, foundInPostIds[] (≤ 500) }` · `{lastStatus:1}` — broken-link report.
 
-**themes** — `{ key (unique, 'site'), draft: ThemeConfig, published: ThemeConfig, publishedVersion, history: [{version, config, publishedBy, at}] → moved to themeVersions when > 20 }` and **themeVersions** `{ version, config, publishedBy, at }` · `{version:-1}`
+**themes** ✅ *implemented (Phase 7)* — singleton `{ key: 'site' (unique), draft: ThemeConfig, published: ThemeConfig, version, versions: [{version, config, publishedBy, at}] (newest kept, capped at 20) }`. Rollback publishes an old version as a new version. A separate `themeVersions` collection was not needed.
+
+**posts.liveText** ✅ *(Phase 7)* — plain text of the live body (≤ 60 000 chars, `select: false`), set with `live`, emptied when `live` is cleared. Text index `public_search`: `live.title` ×10, `live.excerpt` ×4, `liveText` ×1, `default_language: none`.
 
 **websiteSettings** — keyed singleton documents, each Zod-typed:
 `{ key: 'general'|'workflow'|'seo'|'analytics'|'moderation'|'comments'|'email'|'media'|'modules'|'system', value: {...}, version, updatedBy }` · unique `{key:1}`. `system` editable only with `settings.system`.

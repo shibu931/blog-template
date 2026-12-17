@@ -5,6 +5,7 @@ import {
   CONTENT_SCHEMA_VERSION,
   collectHtmlBlocks,
   deriveContent,
+  documentToPlainText,
   plainTextToDocument,
   type DerivedContent,
   type PostDocument,
@@ -640,6 +641,19 @@ async function makeLive(post: PostDoc, publishedAt: Date, now: Date, session: Cl
   };
 }
 
+/** The public copy plus its search text (kept beside `live` so list queries never load it). */
+async function liveFields(
+  post: PostDoc,
+  publishedAt: Date,
+  now: Date,
+  session: ClientSession,
+): Promise<{ live: LiveDoc; liveText: string }> {
+  return {
+    live: await makeLive(post, publishedAt, now, session),
+    liveText: documentToPlainText(post.content.doc).slice(0, 60_000),
+  };
+}
+
 export interface TransitionResult {
   status: PostStatus;
 }
@@ -681,13 +695,13 @@ export async function applyTransition(actor: Actor, input: unknown, now = new Da
 
     switch (data.action) {
       case "publish":
-        set.live = await makeLive(post, now, now, session);
+        Object.assign(set, await liveFields(post, now, now, session));
         set.scheduledAt = null;
         set.firstPublishedAt = post.firstPublishedAt ?? now;
         break;
       case "approve":
         if (status === "published") {
-          set.live = await makeLive(post, now, now, session);
+          Object.assign(set, await liveFields(post, now, now, session));
           set.firstPublishedAt = post.firstPublishedAt ?? now;
         }
         break;
@@ -704,7 +718,7 @@ export async function applyTransition(actor: Actor, input: unknown, now = new Da
         if (at.getTime() > now.getTime() + MAX_SCHEDULE_AHEAD_MS) {
           throw errors.validation("Check the highlighted fields.", { scheduledAt: ["Pick a time within a year."] });
         }
-        set.live = await makeLive(post, at, now, session);
+        Object.assign(set, await liveFields(post, at, now, session));
         set.scheduledAt = at;
         set.firstPublishedAt = post.firstPublishedAt ?? at;
         scheduleJob = { postId: post._id.toString(), runAt: at };
@@ -713,6 +727,7 @@ export async function applyTransition(actor: Actor, input: unknown, now = new Da
       case "unschedule":
         // Scheduling is only possible without a live copy, so withdrawing it removes it.
         set.live = null;
+        set.liveText = "";
         set.scheduledAt = null;
         if (
           post.firstPublishedAt &&
@@ -724,6 +739,7 @@ export async function applyTransition(actor: Actor, input: unknown, now = new Da
         break;
       case "archive":
         set.live = null;
+        set.liveText = "";
         set.scheduledAt = null;
         break;
       case "flag":
@@ -911,7 +927,7 @@ export async function deletePost(actor: Actor, id: string, now = new Date()): Pr
     if (!canDeletePost(ctx)) throw errors.forbidden();
     await Posts().updateOne(
       { _id: post._id, deletedAt: null },
-      { $set: { deletedAt: now, deletedBy: oid(actor.userId), live: null, scheduledAt: null } },
+      { $set: { deletedAt: now, deletedBy: oid(actor.userId), live: null, liveText: "", scheduledAt: null } },
       { session },
     );
     await recountTaxonomy([post.categoryId], post.tagIds, session);
@@ -937,7 +953,15 @@ export async function restorePost(actor: Actor, id: string): Promise<void> {
     await Posts().updateOne(
       { _id: post._id },
       {
-        $set: { deletedAt: null, deletedBy: null, status: "draft", flaggedFrom: null, live: null, scheduledAt: null },
+        $set: {
+          deletedAt: null,
+          deletedBy: null,
+          status: "draft",
+          flaggedFrom: null,
+          live: null,
+          liveText: "",
+          scheduledAt: null,
+        },
         $inc: { version: 1 },
       },
       { session },

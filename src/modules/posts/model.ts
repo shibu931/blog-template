@@ -90,6 +90,8 @@ const postSchema = new Schema(
     scheduledAt: { type: Date, default: null },
     firstPublishedAt: { type: Date, default: null },
     live: { type: liveSchema, default: null },
+    /** Plain text of the public copy, for public search only. */
+    liveText: { type: String, default: "", select: false },
     headRevisionId: { type: Schema.Types.ObjectId, default: null },
     revisionCount: { type: Number, default: 0 },
     /** Optimistic concurrency for editor saves. */
@@ -110,6 +112,10 @@ postSchema.index({ deletedAt: 1, updatedAt: -1, _id: -1 });
 postSchema.index({ status: 1, "live.publishedAt": -1 });
 postSchema.index({ "live.categoryId": 1, "live.publishedAt": -1 });
 postSchema.index({ "live.tagIds": 1, "live.publishedAt": -1 });
+postSchema.index(
+  { "live.title": "text", "live.excerpt": "text", liveText: "text" },
+  { weights: { "live.title": 10, "live.excerpt": 4, liveText: 1 }, name: "public_search", default_language: "none" },
+);
 postSchema.index({ categoryId: 1 });
 postSchema.index({ tagIds: 1 });
 postSchema.index({ status: 1, scheduledAt: 1 }, { partialFilterExpression: { status: "scheduled" } });

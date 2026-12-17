@@ -11,6 +11,7 @@ import { Redirects } from "@/modules/redirects";
 import { Sessions } from "@/modules/sessions";
 import { WebsiteSettings } from "@/modules/settings";
 import { Tags } from "@/modules/tags";
+import { Themes } from "@/modules/themes";
 import { Users } from "@/modules/users";
 import { Jobs } from "@/server/jobs/model";
 import { RateLimits } from "@/server/rate-limit";
@@ -40,4 +41,5 @@ export const ALL_MODELS = [
   PostRevisions,
   PostAutosaves,
   Follows,
+  Themes,
 ] as const;

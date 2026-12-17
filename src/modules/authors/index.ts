@@ -10,6 +10,9 @@ export {
   adjustFollowerCount,
   getActiveAuthor,
   toProfileDTO,
+  getPublicAuthorBySlug,
+  getPublicAuthorsByIds,
+  type PublicAuthorDTO,
   type AuthorSummary,
 } from "./service";
 export { listAuthorsForAdmin, getAuthorForAdmin, type AuthorListQuery } from "./queries";

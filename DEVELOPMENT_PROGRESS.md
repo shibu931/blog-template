@@ -1,7 +1,7 @@
 # Development Progress
 
 ## Current phase
-**Phase 6 — Authors & users: complete (2026-12-16), not yet committed.** Phase 5 committed as `bc90839`. Next: Phase 7 — Public website & themes (awaiting go-ahead).
+**Phase 7 — Public website & themes: complete (2026-12-17), not yet committed.** Phase 6 committed as `5b5b8ea`. Next: Phase 8 — Media, comments and engagement (awaiting go-ahead).
 
 ## Completed
 
@@ -60,6 +60,14 @@
 | 2026-12-16 | 6 | Admin Authors list (search, verification filter, sort) and detail (edit, verify with notification, post figures) |
 | 2026-12-16 | 6 | Author dashboard "My writing" with real post figures; `getAuthorPostStats` scoped to the author and reviewers |
 | 2026-12-16 | 6 | Follows module (idempotent follow/unfollow, exact counts under concurrency) and `/account/following`; `/account/preferences` (editor mode) |
+
+## Files created / modified in Phase 7
+- Themes module: `src/modules/themes/` (`schemas.ts` Zod theme config + enums, `presets.ts` six presets, `css.ts` safe CSS variables, `model.ts` `themes` singleton, `service.ts` draft/publish/rollback with audit, `actions.ts`, `components/theme-editor.tsx`)
+- Posts: `liveText` + text index (`model.ts`), `liveFields()` (`service.ts`), `public.ts` (summaries, search, related, adjacent, category/author counts), `shared.ts` (`PublicPostSummaryDTO`)
+- Authors/tags: `getPublicAuthorBySlug`, `getPublicAuthorsByIds`, `getTagBySlug`; taxonomy/author/follow actions call `updateTag`
+- Site: `src/site/data.ts` (cached loaders), `src/site/listing.tsx`, `src/site/components/*` (frame, cards, search box, progress, share, follow), `src/lib/seo.ts`
+- Routes: `src/app/(site)/` (`/`, `/content`, `/content/[slug]`, `/category/[...path]`, `/tag/[slug]`, `/author/[slug]`, `/search`), `src/app/api/theme-preview/route.ts`, `src/app/admin/theme/page.tsx`, nav item "Theme"
+- Tests: `tests/unit/theme.test.ts`, `tests/unit/seo.test.ts`, `tests/integration/site.test.ts`, `tests/e2e/site.spec.ts`
 
 ## Files created / modified in Phase 6
 
@@ -125,6 +133,12 @@
 
 ## Tests completed
 
+| Suite (Phase 7) | Result |
+|---|---|
+| `npm run check` (typecheck, lint, tests, build) | ✔ |
+| `npm test` — 33 files, **377 tests** (adds: theme schema/CSS/preset rules, SEO metadata and noindex rules, public listing/search/related/adjacent visibility, unapproved and scheduled content never public, author DTO without internal ids) | ✔ |
+| `npm run test:e2e` — **21 tests** (adds: admin publishes post and theme; reader browses, searches, sees follow prompt, unknown page 404, anonymous preview refused). One run of `editor.spec.ts` failed under full-suite load and passed on rerun (flaky timing, not reproduced alone) | ✔ |
+
 | Suite (Phase 6) | Result |
 |---|---|
 | `npm run check` (typecheck, lint, tests, build) | ✔ |
@@ -174,10 +188,13 @@ Spec scenarios covered so far: **2** (moderator cannot access Super Admin settin
 
 ## Pending tasks — next
 
-- [ ] Phase 7 (public website, themes, search, caching) per ARCHITECTURE.md §15
+- [x] Phase 7 done
+- [ ] Phase 8 (media, comments, bookmarks) per ARCHITECTURE.md §15
+- [ ] Phase 7 leftovers: author slug-change redirect, internal-link picker in the editor, trending/popular sections (need Phase 9 analytics), sitemap/robots/JSON-LD (Phase 11)
 - [ ] Carried forward: bookmarks and comments in the user dashboard (Phase 8), avatars/covers (Phase 8), public author page + follow button + author-slug redirects (Phase 7), images/figures (Phase 8), internal-link picker (Phase 7), more embed providers, themed preview (Phase 7)
 
 ## Known bugs / limitations
+- **Phase 7:** no trending/popular sections (analytics, Phase 9); two fonts only (Geist sans, Source Serif 4); card variants classic/horizontal/compact/text; `liveText` exists only for posts published after Phase 7, so older live copies are searchable by title/excerpt only until republished; pages still answer HTTP 200 for missing posts under Cache Components (404 page carries `noindex`); members-only bodies are cached server-side and rendered only to signed-in readers; author slug changes do not redirect yet; JSON-LD, sitemap and robots arrive in Phase 11; Lighthouse was not run in this environment.
 
 - **Public post pages answer 200 for missing posts and redirects (interim):** with Cache Components, request-time `notFound()`/`redirect()` stream after the status is sent (not-found pages carry `noindex`; redirects happen in the browser). Phase 7 makes post pages cached/prerendered on demand so these become real 404/308 responses (SECURITY.md).
 - **Authors cannot create tags**, only pick existing ones (creating needs `tag.manage`). Intended; revisit if authors need it.
@@ -230,3 +247,7 @@ Spec scenarios covered so far: **2** (moderator cannot access Super Admin settin
 | A38 | Author profile = public data only; verification is a separate permission (`author.verify`) and not part of the self-edit schema | Implemented |
 | A39 | Follows in their own module; the follower counter changes only with an inserted/deleted row, in one transaction; no module writes another's collection | Implemented |
 | A40 | Author figures computed on demand from posts (no job-maintained stats yet), scoped to the author and reviewers | Implemented |
+| A41 | Theme = Zod-validated JSON (hex colours, enums, same-site or http(s) links); no free CSS/HTML/JS. Draft, published and ≤20 versions in one `themes` doc; rollback republishes an old version as a new one | Implemented |
+| A42 | Public site reads through `'use cache'` loaders tagged `theme/posts/taxonomy/authors`; actions call `updateTag`. A `minute` cache-key argument bounds staleness for scheduled posts (visible within the minute, at most 60s early) | Implemented |
+| A43 | Search = MongoDB `$text` over title, excerpt and a plain-text `liveText` copy; Atlas Search can replace it behind `searchPublicPosts` | Implemented |
+| A44 | Theme preview = `draftMode` cookie, honoured only for users with `theme.edit` | Implemented |

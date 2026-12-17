@@ -15,7 +15,8 @@ export type NavIcon =
   | "categories"
   | "tags"
   | "authors"
-  | "writing";
+  | "writing"
+  | "theme";
 
 export interface NavItem {
   title: string;
@@ -94,6 +95,13 @@ export const ADMIN_NAV: NavGroup[] = [
   {
     label: "Site",
     items: [
+      {
+        title: "Theme",
+        href: "/admin/theme",
+        icon: "theme",
+        anyOf: ["theme.edit"],
+        keywords: ["appearance", "design", "colors", "homepage", "menu"],
+      },
       {
         title: "Settings",
         href: "/admin/settings",

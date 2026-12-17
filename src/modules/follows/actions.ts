@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { defineAction } from "@/server/actions/define-action";
 import { followSchema } from "./schemas";
 import { followAuthor, unfollowAuthor } from "./service";
@@ -13,6 +13,7 @@ export const followAuthorAction = defineAction({
   handler: async ({ input, auth }) => {
     const res = await followAuthor(auth.actor, input);
     revalidatePath("/account/following");
+    updateTag("authors");
     return res;
   },
 });
@@ -25,6 +26,7 @@ export const unfollowAuthorAction = defineAction({
   handler: async ({ input, auth }) => {
     const res = await unfollowAuthor(auth.actor, input);
     revalidatePath("/account/following");
+    updateTag("authors");
     return res;
   },
 });

@@ -257,3 +257,31 @@ export async function getActiveAuthor(id: string, session?: ClientSession): Prom
     .lean<ProfileDoc>();
   return doc ? toProfileDTO(doc) : null;
 }
+
+/** Author data safe to show readers: no user id, nothing about the account. */
+export type PublicAuthorDTO = Omit<AuthorProfileDTO, "userId" | "status">;
+
+function toPublicAuthor(d: ProfileDoc): PublicAuthorDTO {
+  const { userId: _userId, status: _status, ...rest } = toProfileDTO(d);
+  return rest;
+}
+
+export async function getPublicAuthorBySlug(slug: string): Promise<PublicAuthorDTO | null> {
+  if (!/^[a-z0-9-]{1,80}$/.test(slug)) return null;
+  const doc = await Authors().findOne({ slug, status: "active" }).lean<ProfileDoc>();
+  return doc ? toPublicAuthor(doc) : null;
+}
+
+/** Authors by id (active only), in the order given. */
+export async function getPublicAuthorsByIds(ids: string[]): Promise<PublicAuthorDTO[]> {
+  const valid = ids.filter((id) => Types.ObjectId.isValid(id));
+  if (valid.length === 0) return [];
+  const docs = await Authors()
+    .find({ _id: { $in: valid }, status: "active" })
+    .lean<ProfileDoc[]>();
+  const byId = new Map(docs.map((d) => [d._id.toString(), d]));
+  return valid.flatMap((id) => {
+    const d = byId.get(id);
+    return d ? [toPublicAuthor(d)] : [];
+  });
+}

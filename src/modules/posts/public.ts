@@ -7,7 +7,7 @@ import { findRedirect } from "@/modules/redirects";
 import { getTagsByIds } from "@/modules/tags";
 import { Posts } from "./model";
 import { contentPath, type LiveDoc, type PostDoc } from "./service";
-import type { PublicPostDTO } from "./shared";
+import type { PublicPostDTO, PublicPostSummaryDTO } from "./shared";
 
 /**
  * The one definition of "readers can see this post" (spec test 3). Every public read goes
@@ -30,6 +30,28 @@ export function publicPostFilter(now: Date): Record<string, unknown> {
 
 type PublicDoc = Pick<PostDoc, "_id" | "authorId"> & { live: LiveDoc };
 
+/** List queries never load the body or the search text. */
+const SUMMARY_PROJECTION = {
+  authorId: 1,
+  "live.revisionId": 1,
+  "live.slug": 1,
+  "live.title": 1,
+  "live.subtitle": 1,
+  "live.excerpt": 1,
+  "live.derived.readingTimeMin": 1,
+  "live.seo": 1,
+  "live.categoryId": 1,
+  "live.tagIds": 1,
+  "live.visibility": 1,
+  "live.publishedAt": 1,
+  "live.updatedAt": 1,
+} as const;
+
+async function toSummaries(docs: PublicDoc[]): Promise<PublicPostSummaryDTO[]> {
+  const full = await toPublicDTOs(docs);
+  return full.map(({ doc: _doc, toc: _toc, wordCount: _words, ...summary }) => summary);
+}
+
 async function toPublicDTOs(docs: PublicDoc[]): Promise<PublicPostDTO[]> {
   const [authors, categories, tags] = await Promise.all([
     getAuthorsByIds(docs.map((d) => d.authorId.toString())),
@@ -47,7 +69,7 @@ async function toPublicDTOs(docs: PublicDoc[]): Promise<PublicPostDTO[]> {
       title: live.title,
       subtitle: live.subtitle,
       excerpt: live.excerpt,
-      doc: live.content.doc,
+      doc: live.content?.doc ?? { type: "doc", content: [] },
       readingTimeMin: live.derived?.readingTimeMin ?? 0,
       wordCount: live.derived?.wordCount ?? 0,
       toc: (live.derived?.toc ?? []).map((t) => ({ id: t.id, level: t.level, text: t.text })),
@@ -103,7 +125,7 @@ export interface PublicListQuery {
 }
 
 /** Newest-first public listing. Unlisted and members-only posts are not listed. */
-export async function listPublicPosts(query: PublicListQuery = {}, now = new Date()): Promise<PublicPostDTO[]> {
+export async function listPublicPosts(query: PublicListQuery = {}, now = new Date()): Promise<PublicPostSummaryDTO[]> {
   const filter: Record<string, unknown> = { ...publicPostFilter(now), "live.visibility": "public" };
   if (query.before) filter["live.publishedAt"] = { $lte: now, $lt: query.before };
   if (query.categoryId) {
@@ -117,9 +139,105 @@ export async function listPublicPosts(query: PublicListQuery = {}, now = new Dat
   if (query.tagId && Types.ObjectId.isValid(query.tagId)) filter["live.tagIds"] = new Types.ObjectId(query.tagId);
   if (query.authorId && Types.ObjectId.isValid(query.authorId)) filter.authorId = new Types.ObjectId(query.authorId);
   const docs = await Posts()
-    .find(filter, { authorId: 1, live: 1 })
+    .find(filter, SUMMARY_PROJECTION)
     .sort({ "live.publishedAt": -1, _id: -1 })
     .limit(Math.min(Math.max(query.limit ?? 20, 1), 50))
     .lean<PublicDoc[]>();
-  return toPublicDTOs(docs);
+  return toSummaries(docs);
+}
+
+/**
+ * Full-text search over the public copies (title, excerpt, body), best match first.
+ * MongoDB `$text` works on Atlas and locally; Atlas Search can replace it later behind this
+ * function. Only listed (public-visibility) posts are returned.
+ */
+export async function searchPublicPosts(q: string, limit = 20, now = new Date()): Promise<PublicPostSummaryDTO[]> {
+  const term = q.trim().slice(0, 100);
+  if (term.length < 2) return [];
+  const docs = await Posts()
+    .find(
+      { ...publicPostFilter(now), "live.visibility": "public", $text: { $search: term } },
+      { ...SUMMARY_PROJECTION, score: { $meta: "textScore" } },
+    )
+    .sort({ score: { $meta: "textScore" }, "live.publishedAt": -1 })
+    .limit(Math.min(Math.max(limit, 1), 50))
+    .lean<PublicDoc[]>();
+  return toSummaries(docs);
+}
+
+/** Other listed posts sharing tags or the category, most overlap first, then newest. */
+export async function getRelatedPosts(postId: string, limit = 3, now = new Date()): Promise<PublicPostSummaryDTO[]> {
+  if (!Types.ObjectId.isValid(postId)) return [];
+  const source = await Posts()
+    .findOne({ _id: postId, ...publicPostFilter(now) }, { "live.categoryId": 1, "live.tagIds": 1 })
+    .lean<{ live: Pick<LiveDoc, "categoryId" | "tagIds"> }>();
+  if (!source) return [];
+  const or: Record<string, unknown>[] = [];
+  if (source.live.tagIds.length > 0) or.push({ "live.tagIds": { $in: source.live.tagIds } });
+  if (source.live.categoryId) or.push({ "live.categoryId": source.live.categoryId });
+  if (or.length === 0) return [];
+  const candidates = await Posts()
+    .find(
+      { ...publicPostFilter(now), "live.visibility": "public", _id: { $ne: new Types.ObjectId(postId) }, $or: or },
+      SUMMARY_PROJECTION,
+    )
+    .sort({ "live.publishedAt": -1 })
+    .limit(30)
+    .lean<PublicDoc[]>();
+  const tagSet = new Set(source.live.tagIds.map(String));
+  const score = (d: PublicDoc) =>
+    d.live.tagIds.filter((t) => tagSet.has(t.toString())).length * 2 +
+    (source.live.categoryId && d.live.categoryId?.toString() === source.live.categoryId.toString() ? 1 : 0);
+  const ranked = candidates
+    .map((d, i) => ({ d, i, s: score(d) }))
+    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .slice(0, limit)
+    .map((x) => x.d);
+  return toSummaries(ranked);
+}
+
+/** The listed post published just before and just after this one (same category when it has one). */
+export async function getAdjacentPosts(
+  postId: string,
+  now = new Date(),
+): Promise<{ previous: PublicPostSummaryDTO | null; next: PublicPostSummaryDTO | null }> {
+  if (!Types.ObjectId.isValid(postId)) return { previous: null, next: null };
+  const source = await Posts()
+    .findOne({ _id: postId, ...publicPostFilter(now) }, { "live.categoryId": 1, "live.publishedAt": 1 })
+    .lean<{ live: Pick<LiveDoc, "categoryId" | "publishedAt"> }>();
+  if (!source) return { previous: null, next: null };
+  const scope: Record<string, unknown> = { ...publicPostFilter(now), "live.visibility": "public" };
+  if (source.live.categoryId) scope["live.categoryId"] = source.live.categoryId;
+  const at = source.live.publishedAt;
+  const [older, newer] = await Promise.all([
+    Posts()
+      .findOne({ ...scope, "live.publishedAt": { $lte: now, $lt: at } }, SUMMARY_PROJECTION)
+      .sort({ "live.publishedAt": -1 })
+      .lean<PublicDoc>(),
+    Posts()
+      .findOne({ ...scope, "live.publishedAt": { $lte: now, $gt: at } }, SUMMARY_PROJECTION)
+      .sort({ "live.publishedAt": 1 })
+      .lean<PublicDoc>(),
+  ]);
+  const [previous, next] = await Promise.all([older ? toSummaries([older]) : [], newer ? toSummaries([newer]) : []]);
+  return { previous: previous[0] ?? null, next: next[0] ?? null };
+}
+
+/** Number of listed public posts per category (direct assignment), for category menus. */
+export async function getPublicCategoryCounts(now = new Date()): Promise<Map<string, number>> {
+  const rows = await Posts().aggregate<{ _id: Types.ObjectId; n: number }>([
+    { $match: { ...publicPostFilter(now), "live.visibility": "public", "live.categoryId": { $ne: null } } },
+    { $group: { _id: "$live.categoryId", n: { $sum: 1 } } },
+  ]);
+  return new Map(rows.map((r) => [r._id.toString(), r.n]));
+}
+
+/** Authors with at least one listed public post, most posts first. */
+export async function getPublicAuthorCounts(now = new Date()): Promise<Map<string, number>> {
+  const rows = await Posts().aggregate<{ _id: Types.ObjectId; n: number }>([
+    { $match: { ...publicPostFilter(now), "live.visibility": "public" } },
+    { $group: { _id: "$authorId", n: { $sum: 1 } } },
+    { $sort: { n: -1 } },
+  ]);
+  return new Map(rows.map((r) => [r._id.toString(), r.n]));
 }

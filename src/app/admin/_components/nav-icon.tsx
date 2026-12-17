@@ -2,6 +2,7 @@ import {
   Bell,
   FileText,
   FolderTree,
+  Palette,
   PenLine,
   UserPen,
   LayoutDashboard,
@@ -24,6 +25,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   tags: Tags,
   authors: UserPen,
   writing: PenLine,
+  theme: Palette,
 };
 
 export function NavIconGlyph({ icon, className }: { icon: NavIcon; className?: string }) {

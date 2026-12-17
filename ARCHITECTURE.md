@@ -756,6 +756,14 @@ Article URLs are `/content/[slug]`; listing at `/content`; categories `/category
 - **Checks, SEO and writing panels** update live from the form: word count and reading time, heading order, excerpt/category/tags, SEO title and description length, focus keyword in title and body, links; a search-result preview; Flesch readability and frequent words. `WritingAssistant` has a local implementation; grammar, rewrite and summarize report "unsupported" instead of pretending.
 - **Deferred from Phase 5 (decided):** images, figures and galleries (media library, Phase 8); the internal-link picker (needs public lookup, Phase 7); embeds beyond YouTube/Vimeo; an IndexedDB mirror of the autosave (server autosave only); forcing Simple mode per role; an in-editor preview with the public theme (the Preview button switches the editor to a read-only article view; the themed preview arrives with Phase 7).
 
+### 16.11 Findings and conventions from Phase 7
+- **Themes:** `ThemeConfig` is validated JSON only (see SECURITY.md). Colours become CSS variables (`css.ts`); text colour on the primary is computed for contrast (`readableOn`). Layout choices are enums mapped to components.
+- **Public caching:** `src/site/data.ts` holds `'use cache'` loaders. Tags: `theme`, `posts`, `taxonomy`, `authors`. Actions call `updateTag` (read-your-writes). Loaders are called after `await connection()` because the DB driver reads the clock; the current minute is passed in so time-dependent results expire each minute. The minute window ends at the minute's last millisecond, so a post published at 12:00:30 is visible to a request at 12:00:40.
+- **Search:** `$text` index `public_search` over `live.title`, `live.excerpt`, `liveText` (`default_language: none`). Atlas Search can be swapped in behind `searchPublicPosts`.
+- **Pagination:** keyset via `?before=<ISO date>`; no page numbers, no deep skips.
+- **Preview:** `/api/theme-preview?mode=on|off` toggles `draftMode`; `SiteFrame` renders the draft only if the user also has `theme.edit`.
+- **Route group:** public pages live in `src/app/(site)` with a shared layout (`SiteFrame` inside Suspense).
+
 ### 16.10 Findings and conventions from Phase 6
 
 - **Scope.** Delivered: editable author profiles (bio, topics, social links, slug), admin author management with verification, the author dashboard ("My writing"), user preferences (editor mode) and following. **Deferred to Phase 8** (they need the engagement features): the user dashboard's bookmarks and comments. Avatars and covers wait for the media library (Phase 8); per-author permission overrides and job-maintained author stats are not built (stats are computed from posts on demand, which is cheap per author and always correct).

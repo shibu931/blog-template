@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag as expireTag } from "next/cache";
 import { z } from "zod";
 import { removeTagFromPosts } from "@/modules/posts";
 import { defineAction } from "@/server/actions/define-action";
@@ -18,6 +18,8 @@ export const createTagAction = defineAction({
   handler: async ({ input, auth }) => {
     const tag = await createTag(auth.actor, input);
     revalidatePath("/admin/tags");
+    expireTag("taxonomy");
+    expireTag("posts");
     return { id: tag.id, name: tag.name };
   },
 });
@@ -30,6 +32,8 @@ export const updateTagAction = defineAction({
   handler: async ({ input, auth }) => {
     const tag = await updateTag(auth.actor, input);
     revalidatePath("/admin/tags");
+    expireTag("taxonomy");
+    expireTag("posts");
     return { id: tag.id, name: tag.name };
   },
 });
@@ -47,6 +51,8 @@ export const deleteTagAction = defineAction({
       return n;
     });
     revalidatePath("/admin/tags");
+    expireTag("taxonomy");
+    expireTag("posts");
     revalidatePath("/admin/posts");
     return { affected };
   },

@@ -35,6 +35,11 @@ export {
   publicPostFilter,
   getPublicPostBySlug,
   listPublicPosts,
+  searchPublicPosts,
+  getRelatedPosts,
+  getAdjacentPosts,
+  getPublicCategoryCounts,
+  getPublicAuthorCounts,
   type PublicListQuery,
   type PublicPostLookup,
 } from "./public";

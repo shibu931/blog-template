@@ -110,6 +110,17 @@ Post access is decided per post by the workflow rules in `src/modules/posts/work
 | `followAuthorAction` | auth · 60/h | `{ authorId }` | `{ following: true, followerCount }` — idempotent; not yourself (`UNPROCESSABLE`), unknown or suspended author `NOT_FOUND` |
 | `unfollowAuthorAction` | auth · 60/h | `{ authorId }` | `{ following: false }` — idempotent |
 
+### `@/modules/themes/actions`
+| Action | Access | Notes |
+|---|---|---|
+| `saveThemeDraftAction` | `theme.edit` | Validates the config and category references. |
+| `applyThemePresetAction` | `theme.edit` | Replaces the draft with a preset, keeping site name/description. |
+| `publishThemeAction` | `theme.publish` | Audited; `updateTag("theme")`. |
+| `rollbackThemeAction` | `theme.publish` | Republishes an old version as a new one; audited. |
+
+### `GET /api/theme-preview?mode=on|off`
+`on` requires `theme.edit` (otherwise 404); sets Draft Mode and redirects to `/`. `off` clears it.
+
 ### `@/modules/categories/actions`
 
 | Action | Access | Input | Result |
@@ -166,7 +177,10 @@ The Overview shows post counts (published, pending review, scheduled, drafts) to
 
 | Path | Notes |
 |---|---|
-| `/` | Latest public posts (temporary home until themes, Phase 7). |
+| `/` | Themed home page: sections (hero, latest, category feed, popular categories, featured authors) from the published theme. |
+| `/content` | All public posts, newest first, keyset pagination (`?before=`). |
+| `/category/[...path]`, `/tag/[slug]`, `/author/[slug]` | Listings; unknown or hidden scopes are not found. Author pages show only the public author DTO. |
+| `/search?q=` | Text search over live copies (title, excerpt, body). Results are `noindex`. |
 | `/content/[slug]` | The published (`live`) copy only. A former slug redirects (permanent) to the current URL. `members` posts show their excerpt and a sign-in prompt to guests. `noindex` for unlisted/members posts or when the post asks for it; canonical URL from SEO settings. Rendered per request for now: a missing post is a streamed not-found page (HTTP 200 + `noindex`) and redirects are streamed — see DEVELOPMENT_PROGRESS.md "Known limitations". |
 
 ## Background jobs (internal)

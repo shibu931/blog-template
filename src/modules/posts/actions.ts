@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 import { can } from "@/modules/rbac";
 import { searchTags } from "@/modules/tags";
@@ -111,6 +111,7 @@ export const transitionPostAction = defineAction({
     const result = await applyTransition(auth.actor, input);
     revalidatePost(input.id);
     revalidatePath("/content/[slug]", "page");
+    updateTag("posts");
     return result;
   },
 });
@@ -136,6 +137,7 @@ export const deletePostAction = defineAction({
     await deletePost(auth.actor, input.id);
     revalidatePost(input.id);
     revalidatePath("/content/[slug]", "page");
+    updateTag("posts");
     return null;
   },
 });

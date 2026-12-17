@@ -171,3 +171,9 @@ export async function setTagPostCounts(counts: Map<string, number>, session?: Cl
     { session },
   );
 }
+
+export async function getTagBySlug(slug: string): Promise<TagDTO | null> {
+  if (!/^[a-z0-9-]{1,80}$/.test(slug)) return null;
+  const doc = await Tags().findOne({ slug }).lean<TagDoc>();
+  return doc ? toDTO(doc) : null;
+}

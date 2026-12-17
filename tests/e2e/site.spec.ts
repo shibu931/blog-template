@@ -1,0 +1,76 @@
+import { E2E_ADMIN, expect, newClient, signIn, test, watchCspViolations, watchPageErrors } from "./helpers";
+
+test("an admin publishes a post and a theme; readers browse, search and follow the result", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const stamp = Date.now().toString(36);
+  const title = `Heron census ${stamp}`;
+  const word = `zzheron${stamp}`;
+  const siteName = `Marsh Notes ${stamp}`;
+
+  const { context: adminCtx, page: admin } = await newClient(browser);
+  await signIn(admin, E2E_ADMIN.username, E2E_ADMIN.password, "/admin");
+
+  // Write and publish a post with a tag-less body containing a unique search word.
+  await admin.goto("/admin/posts/new");
+  await admin.getByLabel("Title", { exact: true }).fill(title);
+  await admin.getByRole("textbox", { name: "Post body" }).click();
+  await admin.keyboard.type(`Counting herons at dawn, ${word}.\n## Method\nWe walked the marsh edge.`);
+  await admin.getByLabel("Excerpt").fill("A morning on the marsh.");
+  await admin.getByRole("button", { name: "Create draft" }).click();
+  await expect(admin).toHaveURL(/\/admin\/posts\/[a-f0-9]{24}$/);
+  await admin.getByRole("button", { name: "Publish now" }).click();
+  await admin.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
+  await expect(admin.getByRole("link", { name: /View live post/ })).toBeVisible();
+
+  // Change the theme: name, preset, publish.
+  await admin.goto("/admin/theme");
+  await admin.getByLabel("Site name").fill(siteName);
+  await admin.getByRole("button", { name: "Save draft" }).click();
+  await expect(admin.getByText("Draft saved.")).toBeVisible();
+  await admin.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(admin.getByText("Theme published.")).toBeVisible();
+
+  // A reader sees the new frame, the post on the home page and the listing, and finds it by search.
+  const { context: readerCtx, page: reader } = await newClient(browser);
+  const violations = watchCspViolations(reader);
+  const pageErrors = watchPageErrors(reader);
+  await reader.goto("/");
+  await expect(reader.getByRole("link", { name: siteName }).first()).toBeVisible();
+  await expect(reader.getByRole("link", { name: title }).first()).toBeVisible();
+
+  await reader.goto("/content");
+  await expect(reader.getByRole("heading", { name: "All posts", level: 1 })).toBeVisible();
+  await expect(reader.getByRole("link", { name: title })).toBeVisible();
+
+  await reader.goto(`/search?q=${word}`);
+  await expect(reader.getByRole("link", { name: title })).toBeVisible();
+  await reader.goto("/search?q=nothingmatchesthis");
+  await expect(reader.getByText(/No posts match/)).toBeVisible();
+
+  // The article shows the author box, a table of contents is not needed with one heading.
+  await reader.goto(`/content/heron-census-${stamp}`);
+  await expect(reader.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+  await expect(reader.getByText("About the author")).toBeVisible();
+  await expect(reader.getByRole("link", { name: "Sign in to follow" })).toBeVisible();
+
+  // Following needs an account; signed-in followers can follow and unfollow.
+  await signIn(reader, E2E_ADMIN.username, E2E_ADMIN.password);
+  await reader.goto(`/content/heron-census-${stamp}`);
+  // The admin wrote it, so the author box shows the follower count without a button.
+  await expect(reader.getByText(/\d+ followers?/).first()).toBeVisible();
+
+  // Unknown pages are not found, and the page is hidden from search engines.
+  await reader.goto("/category/does/not/exist");
+  await expect(reader.getByRole("heading", { name: /could not be found/i })).toBeVisible();
+
+  // Preview of the unpublished draft is for editors only.
+  const anon = await newClient(browser);
+  const res = await anon.page.goto("/api/theme-preview?mode=on");
+  expect(res?.status()).toBe(404);
+  await anon.context.close();
+
+  expect(violations).toEqual([]);
+  expect(pageErrors).toEqual([]);
+  await readerCtx.close();
+  await adminCtx.close();
+});

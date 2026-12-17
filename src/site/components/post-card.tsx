@@ -1,0 +1,88 @@
+import Link from "next/link";
+import { formatDate } from "@/lib/format";
+import type { PublicPostSummaryDTO } from "@/modules/posts/shared";
+import type { ThemeConfig } from "@/modules/themes/shared";
+
+type Variant = ThemeConfig["listing"]["cardVariant"];
+
+function Meta({ post }: { post: PublicPostSummaryDTO }) {
+  return (
+    <p className="text-sm text-muted-foreground">
+      {post.author ? (
+        <>
+          <Link href={`/author/${post.author.slug}`} className="hover:underline">
+            {post.author.name}
+          </Link>
+          {" · "}
+        </>
+      ) : null}
+      <time dateTime={post.publishedAt}>{formatDate(post.publishedAt)}</time>
+      {post.readingTimeMin > 0 ? ` · ${post.readingTimeMin} min read` : ""}
+      {post.category ? (
+        <>
+          {" · "}
+          <Link href={`/category/${post.category.path}`} className="hover:underline">
+            {post.category.name}
+          </Link>
+        </>
+      ) : null}
+    </p>
+  );
+}
+
+/** One post in a list. The variant comes from the theme. */
+export function PostCard({ post, variant }: { post: PublicPostSummaryDTO; variant: Variant }) {
+  const title = (
+    <Link href={post.path} className="hover:underline">
+      {post.title}
+    </Link>
+  );
+  switch (variant) {
+    case "text":
+      return (
+        <article className="flex flex-col gap-1">
+          <h3 className="text-lg font-semibold tracking-tight">{title}</h3>
+          <Meta post={post} />
+        </article>
+      );
+    case "compact":
+      return (
+        <article className="flex items-baseline justify-between gap-4 border-b py-2">
+          <h3 className="min-w-0 font-medium">{title}</h3>
+          <time dateTime={post.publishedAt} className="shrink-0 text-sm text-muted-foreground">
+            {formatDate(post.publishedAt)}
+          </time>
+        </article>
+      );
+    case "horizontal":
+      return (
+        <article className="grid gap-2 sm:grid-cols-[10rem_1fr] sm:gap-6">
+          <Meta post={post} />
+          <div className="flex flex-col gap-1.5">
+            <h3 className="text-xl font-semibold tracking-tight">{title}</h3>
+            {post.excerpt && <p className="text-muted-foreground">{post.excerpt}</p>}
+          </div>
+        </article>
+      );
+    default:
+      return (
+        <article className="flex flex-col gap-1.5 rounded-[var(--radius)] border p-5">
+          <h3 className="text-xl font-semibold tracking-tight">{title}</h3>
+          {post.excerpt && <p className="text-muted-foreground">{post.excerpt}</p>}
+          <Meta post={post} />
+        </article>
+      );
+  }
+}
+
+export function PostList({ posts, variant }: { posts: PublicPostSummaryDTO[]; variant: Variant }) {
+  return (
+    <ul className={variant === "classic" ? "grid gap-4 sm:grid-cols-2" : "flex flex-col gap-6"}>
+      {posts.map((post) => (
+        <li key={post.id}>
+          <PostCard post={post} variant={variant} />
+        </li>
+      ))}
+    </ul>
+  );
+}
