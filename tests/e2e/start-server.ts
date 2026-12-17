@@ -22,11 +22,12 @@ async function main(): Promise<void> {
   // A Super Admin with fixed, test-only credentials (tests/e2e/fixtures.ts).
   const { createUser } = await import("@/modules/users");
   const { E2E_ADMIN, E2E_AUTHOR, E2E_AUTHOR_2, E2E_MODERATOR, E2E_REGULAR_ADMIN } = await import("./fixtures");
-  await createUser({ ...E2E_ADMIN, roleKey: "super_admin" });
+  const superAdmin = await createUser({ ...E2E_ADMIN, roleKey: "super_admin" });
   await createUser({ ...E2E_AUTHOR, roleKey: "author" });
   await createUser({ ...E2E_AUTHOR_2, roleKey: "author" });
   await createUser({ ...E2E_MODERATOR, roleKey: "moderator" });
   await createUser({ ...E2E_REGULAR_ADMIN, roleKey: "admin" });
+  await seedImport(superAdmin);
   await closeAllConnections();
 
   const nextBin = path.resolve("node_modules/next/dist/bin/next");
@@ -43,6 +44,41 @@ async function main(): Promise<void> {
     await replSet.stop();
     process.exit(code ?? 0);
   });
+}
+
+/**
+ * One Story Importer record from a fixture page (no network: the retrieval is stubbed here,
+ * in this seeding process only), for the draft, preview and compare flows.
+ */
+async function seedImport(user: { id: string; roleKey: string; authorId: string | null }): Promise<void> {
+  const { getRole } = await import("@/modules/rbac");
+  const { runImport, setAdapterFactoryForTests } = await import("@/modules/importer");
+  const { NORMAL_STORY } = await import("../support/importer-pages");
+  const role = await getRole(user.roleKey);
+  setAdapterFactoryForTests((source) => ({
+    kind: source.kind,
+    retrieve: async () => ({
+      ok: true,
+      retrieval: {
+        html: NORMAL_STORY,
+        httpStatus: 200,
+        finalUrl: source.fetchUrl,
+        chain: [],
+        bytes: NORMAL_STORY.length,
+      },
+    }),
+  }));
+  await runImport(
+    {
+      userId: user.id,
+      roleKey: user.roleKey,
+      rank: role?.rank ?? 0,
+      permissions: role?.permissions ?? new Set(),
+      authorId: user.authorId,
+    },
+    { url: "https://web.archive.org/web/20150601000000/http://velvetnights.example/stories/the-lake-house-part-1/" },
+  );
+  setAdapterFactoryForTests(null);
 }
 
 main().catch((err: unknown) => {

@@ -5,6 +5,7 @@ export {
   listTags,
   searchTags,
   getTagsByIds,
+  findOrCreateTagsByName,
   getTagBySlug,
   setTagPostCounts,
   TAG_SORT_FIELDS,

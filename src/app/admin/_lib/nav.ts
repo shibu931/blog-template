@@ -196,6 +196,7 @@ const SUBPAGE_TITLES: Record<string, string> = {
   history: "Import history",
   sources: "Source profiles",
   compare: "Compare",
+  preview: "Site preview",
 };
 
 const listed = (groups: NavGroup[], href: string) => groups.some((g) => g.items.some((i) => i.href === href));

@@ -1,14 +1,16 @@
 import "server-only";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
+import { diffLines, diffWords } from "diff";
 import { Types } from "mongoose";
-import { deriveContent, type PostDocument } from "@/editor/document";
+import { deriveContent, documentToPlainText, type PostDocument } from "@/editor/document";
 import { prepareDocument } from "@/editor/validate";
 import { recordAudit } from "@/modules/audit";
 import { findDuplicates, fingerprint } from "@/modules/moderation";
-import { listPostsForComparison } from "@/modules/posts";
+import { createPost, getPostForEditor, listPostsForComparison } from "@/modules/posts";
 import { can, type Actor } from "@/modules/rbac";
 import { getSettings } from "@/modules/settings";
+import { findOrCreateTagsByName } from "@/modules/tags";
 import { withTransaction } from "@/server/db/transaction";
 import { errors, isAppError, zodFieldErrors } from "@/server/errors";
 import { storage } from "@/server/storage";
@@ -20,7 +22,10 @@ import { isValidSelector } from "./extract/dom";
 import { extractStory, type ExtractResult } from "./extract/pipeline";
 import { ImportRecords, ImportSources } from "./model";
 import {
+  createDraftSchema,
+  excerptFrom,
   runImportSchema,
+  type CreateDraftResult,
   sourceSchema,
   type DetectedSource,
   type DuplicateFinding,
@@ -694,4 +699,131 @@ export async function listImports(
     ImportRecords().countDocuments(filter),
   ]);
   return { items: rows.map((r) => toDTO(r)), total, page, pageSize };
+}
+
+// ---------- drafts ----------
+
+const DRAFT_LOCK_MS = 5 * 60_000;
+
+/**
+ * Creates a draft post from an import, through the normal post service (its validation,
+ * revisions and audit). The story text is the raw extraction, unchanged. The draft is never
+ * published here: publishing goes through the usual workflow.
+ */
+export async function createDraftFromImport(actor: Actor, raw: unknown): Promise<CreateDraftResult> {
+  guard(actor);
+  if (!can(actor, "post.create")) throw errors.forbidden();
+  const parsed = createDraftSchema.safeParse(raw);
+  if (!parsed.success) throw errors.validation("Check the highlighted fields.", zodFieldErrors(parsed.error));
+  const input = parsed.data;
+  const id = oid(input.id);
+  const record = id ? await ImportRecords().findById(id).lean<ImportDoc>() : null;
+  if (!record) throw errors.notFound("Import not found.");
+  if (record.postId) throw errors.conflict("A draft was already created from this import.");
+  if (record.status !== "extracted")
+    throw errors.conflict("Only an import that is ready for review can become a draft.");
+  const extraction = await getRawExtraction(actor, input.id);
+  if (!extraction) throw errors.conflict("The extracted text of this import is missing. Retry the import.");
+
+  // Claim the record so a double submit cannot create two drafts.
+  const now = new Date();
+  const claimed = await ImportRecords().findOneAndUpdate(
+    {
+      _id: id,
+      postId: null,
+      status: "extracted",
+      $or: [{ draftingAt: null }, { draftingAt: { $lt: new Date(now.getTime() - DRAFT_LOCK_MS) } }],
+    },
+    { $set: { draftingAt: now } },
+  );
+  if (!claimed) throw errors.conflict("A draft is already being created from this import.");
+
+  try {
+    const tags = await findOrCreateTagsByName(actor, input.tags);
+    const originalUrl = record.source?.originalUrl ?? "";
+    const post = await createPost(actor, {
+      title: input.title,
+      excerpt: excerptFrom(record.metadata?.description),
+      doc: extraction.doc,
+      categoryId: input.categoryId,
+      tagIds: tags.ids,
+      source: {
+        type: "imported",
+        url: /^https?:\/\//i.test(originalUrl) && originalUrl.length <= 2048 ? originalUrl : "",
+        attribution: input.attribution,
+      },
+    });
+    await ImportRecords().updateOne(
+      { _id: id },
+      { $set: { postId: new Types.ObjectId(post.id), status: "drafted", draftingAt: null } },
+    );
+    await recordAudit({
+      actor,
+      action: "importer.draft",
+      targetType: "importRecord",
+      targetId: input.id,
+      meta: { postId: post.id, status: "drafted", createdTags: tags.created },
+    });
+    return { postId: post.id, createdTags: tags.created, skippedTags: tags.skipped };
+  } catch (err) {
+    await ImportRecords().updateOne({ _id: id, draftingAt: now }, { $set: { draftingAt: null } });
+    throw err;
+  }
+}
+
+export interface ImportComparison {
+  postId: string;
+  postTitle: string;
+  postStatus: string;
+  rawWords: number;
+  draftWords: number;
+  /** Word-level diff; paragraph-level when the texts are too different to diff by word quickly; null if even that is too slow. */
+  granularity: "word" | "paragraph" | null;
+  parts: { value: string; kind: "added" | "removed" | "same" }[];
+  addedWords: number;
+  removedWords: number;
+}
+
+const wordsIn = (s: string) => s.split(/\s+/).filter(Boolean).length;
+
+/** The raw extraction against the draft's current working copy. Null when there is no draft (any more). */
+export async function compareImportWithDraft(actor: Actor, id: string): Promise<ImportComparison | null> {
+  guard(actor);
+  const record = oid(id) ? await ImportRecords().findById(id, { postId: 1 }).lean<Pick<ImportDoc, "postId">>() : null;
+  if (!record) throw errors.notFound("Import not found.");
+  if (!record.postId) return null;
+  const extraction = await getRawExtraction(actor, id);
+  if (!extraction) return null;
+  let post;
+  try {
+    post = await getPostForEditor(actor, record.postId.toString());
+  } catch (err) {
+    if (isAppError(err) && err.code === "NOT_FOUND") return null;
+    throw err;
+  }
+  // The same conversion on both sides, so only real edits show.
+  const before = documentToPlainText(extraction.doc);
+  const after = documentToPlainText(post.doc);
+  let granularity: ImportComparison["granularity"] = "word";
+  let changes = diffWords(before, after, { timeout: 3000 });
+  if (!changes) {
+    granularity = "paragraph";
+    changes = diffLines(before, after, { timeout: 3000 });
+  }
+  const parts = (changes ?? []).map((c) => ({
+    value: c.value,
+    kind: (c.added ? "added" : c.removed ? "removed" : "same") as "added" | "removed" | "same",
+  }));
+  if (!changes) granularity = null;
+  return {
+    postId: post.id,
+    postTitle: post.title,
+    postStatus: post.status,
+    rawWords: wordsIn(before),
+    draftWords: wordsIn(after),
+    granularity,
+    parts,
+    addedWords: parts.filter((p) => p.kind === "added").reduce((n, p) => n + wordsIn(p.value), 0),
+    removedWords: parts.filter((p) => p.kind === "removed").reduce((n, p) => n + wordsIn(p.value), 0),
+  };
 }

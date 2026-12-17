@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import { TextDiff } from "@/components/shared/text-diff";
 import { PageHeader } from "@/components/shared/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -199,25 +200,7 @@ export default async function RevisionsPage({ params, searchParams }: PageProps<
                   {comparison.body.every((p) => p.kind === "same") ? (
                     <p className="text-sm text-muted-foreground">No changes to the body.</p>
                   ) : (
-                    <div className="max-h-[36rem] overflow-auto rounded-md border p-4 text-sm leading-relaxed whitespace-pre-wrap">
-                      {comparison.body.map((part, i) =>
-                        part.kind === "added" ? (
-                          <ins key={i} className="bg-primary/15 no-underline decoration-primary underline-offset-2">
-                            <span className="sr-only">[added: </span>
-                            {part.value}
-                            <span className="sr-only">]</span>
-                          </ins>
-                        ) : part.kind === "removed" ? (
-                          <del key={i} className="bg-destructive/15 text-muted-foreground">
-                            <span className="sr-only">[removed: </span>
-                            {part.value}
-                            <span className="sr-only">]</span>
-                          </del>
-                        ) : (
-                          <span key={i}>{part.value}</span>
-                        ),
-                      )}
-                    </div>
+                    <TextDiff parts={comparison.body} />
                   )}
                 </section>
               </>

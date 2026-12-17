@@ -6,7 +6,9 @@ import { RelativeTime } from "@/components/shared/relative-time";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { listAuditLogs } from "@/modules/audit";
-import { getImport, getRawExtraction } from "@/modules/importer";
+import { flattenTree, getCategoryTree } from "@/modules/categories";
+import { defaultAttribution, getImport, getRawExtraction, suggestCategory } from "@/modules/importer";
+import { CreateDraftDialog } from "@/modules/importer/components/create-draft-dialog";
 import { ImportResult } from "@/modules/importer/components/import-result";
 import { ImporterTabs } from "@/modules/importer/components/importer-tabs";
 import { RetryButton } from "@/modules/importer/components/retry-button";
@@ -27,10 +29,14 @@ export default async function ImportDetailPage({ params }: PageProps<"/admin/imp
     if (isAppError(err) && err.code === "NOT_FOUND") notFound();
     throw err;
   }
-  const [raw, audit] = await Promise.all([
+  const canDraft = item.status === "extracted" && !item.postId && can(actor, "post.create");
+  const [raw, audit, categories] = await Promise.all([
     getRawExtraction(actor, id),
     can(actor, "audit.read") ? listAuditLogs(actor, { targetType: "importRecord", targetId: id, limit: 50 }) : null,
+    canDraft ? getCategoryTree().then(flattenTree) : [],
   ]);
+  const meta = item.metadata;
+  const sourceCategory = [meta?.category, meta?.subcategory].filter(Boolean).join(" › ") || null;
   const names = await getDisplayNames([
     item.importedBy,
     ...(audit?.items.flatMap((a) => (a.actorUserId ? [a.actorUserId] : [])) ?? []),
@@ -43,13 +49,34 @@ export default async function ImportDetailPage({ params }: PageProps<"/admin/imp
         title={item.metadata?.title ?? "Import details"}
         description={`Imported by ${names.get(item.importedBy) ?? "unknown"}.`}
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {item.postId && (
-              <Button asChild size="sm" variant="outline">
-                <Link href={`/admin/posts/${item.postId}`}>Open draft</Link>
-              </Button>
+              <>
+                <Button asChild size="sm" variant="outline">
+                  <Link href={`/admin/importer/${item.id}/compare`}>Compare</Link>
+                </Button>
+                <Button asChild size="sm" variant="outline">
+                  <Link href={`/admin/posts/${item.postId}/preview`}>Site preview</Link>
+                </Button>
+                <Button asChild size="sm" variant="outline">
+                  <Link href={`/admin/posts/${item.postId}`}>Open draft</Link>
+                </Button>
+              </>
             )}
             <RetryButton id={item.id} hasDraft={!!item.postId} />
+            {canDraft && (
+              <CreateDraftDialog
+                importId={item.id}
+                categories={categories.map((c) => ({ id: c.id, label: c.breadcrumb.join(" › ") }))}
+                defaults={{
+                  title: meta?.title ?? "",
+                  categoryId: suggestCategory(meta, categories)?.id ?? null,
+                  sourceCategory,
+                  tags: meta?.tags ?? [],
+                  attribution: defaultAttribution(item),
+                }}
+              />
+            )}
           </div>
         }
       />

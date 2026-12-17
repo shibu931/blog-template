@@ -6,11 +6,10 @@ import { cache, Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DocumentContent } from "@/editor/render";
 import { env } from "@/env";
-import { formatDate } from "@/lib/format";
-import { mediaSrcSet, mediaUrl } from "@/lib/media-url";
 import { Engagement } from "@/site/components/engagement";
 import { articleJsonLd, breadcrumbJsonLd } from "@/lib/jsonld";
 import { absoluteUrl, articleMetadata, notFoundMetadata } from "@/lib/seo";
+import { ArticleFeaturedImage, ArticleHeader, ArticleTags } from "@/site/components/article-parts";
 import { JsonLd } from "@/site/components/json-ld";
 import { getSettings } from "@/modules/settings";
 import { getAuth } from "@/modules/auth";
@@ -108,49 +107,17 @@ async function Article({ params }: Pick<PageProps<"/content/[slug]">, "params">)
           className="mx-auto flex w-full min-w-0 flex-col gap-8"
           style={{ maxWidth: "var(--site-content-width)" }}
         >
-          <header className="flex flex-col gap-3">
-            {post.category && (
-              <nav aria-label="Breadcrumb" className="text-sm text-muted-foreground">
-                <Link href={`/category/${post.category.path}`} className="hover:underline">
-                  {post.category.breadcrumb.join(" › ")}
-                </Link>
-              </nav>
-            )}
-            <h1
-              className={`text-3xl font-semibold tracking-tight text-balance sm:text-4xl ${fontClass(theme.tokens.headingFont)}`}
-            >
-              {post.title}
-            </h1>
-            {post.subtitle && <p className="text-lg text-muted-foreground">{post.subtitle}</p>}
-            <p className="text-sm text-muted-foreground">
-              {post.author && (
-                <>
-                  <Link href={`/author/${post.author.slug}`} className="hover:underline">
-                    {post.author.name}
-                  </Link>
-                  {" · "}
-                </>
-              )}
-              <time dateTime={post.publishedAt}>{formatDate(post.publishedAt)}</time>
-              {post.readingTimeMin > 0 ? ` · ${post.readingTimeMin} min read` : ""}
-            </p>
-          </header>
+          <ArticleHeader
+            theme={theme}
+            title={post.title}
+            subtitle={post.subtitle}
+            category={post.category}
+            author={post.author ? { name: post.author.name, slug: post.author.slug } : null}
+            publishedAt={post.publishedAt}
+            readingTimeMin={post.readingTimeMin}
+          />
 
-          {post.featuredImage && (
-            <figure>
-              {/* eslint-disable-next-line @next/next/no-img-element -- library variants are already resized */}
-              <img
-                src={mediaUrl(post.featuredImage.id, 960)}
-                srcSet={mediaSrcSet(post.featuredImage.id)}
-                sizes="(min-width: 768px) 720px, 100vw"
-                alt={post.featuredImage.alt}
-                width={post.featuredImage.width}
-                height={post.featuredImage.height}
-                fetchPriority="high"
-                className="h-auto w-full rounded-[var(--radius)]"
-              />
-            </figure>
-          )}
+          <ArticleFeaturedImage image={post.featuredImage} />
 
           {canRead ? (
             <div className={`article-body ${fontClass(theme.tokens.bodyFont)}`}>
@@ -172,23 +139,7 @@ async function Article({ params }: Pick<PageProps<"/content/[slug]">, "params">)
             </div>
           )}
 
-          {post.tags.length > 0 && (
-            <footer>
-              <h2 className="sr-only">Tags</h2>
-              <ul className="flex flex-wrap gap-2 text-sm">
-                {post.tags.map((t) => (
-                  <li key={t.slug}>
-                    <Link
-                      href={`/tag/${t.slug}`}
-                      className="rounded-full border px-3 py-1 text-muted-foreground hover:bg-muted"
-                    >
-                      {t.name}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </footer>
-          )}
+          <ArticleTags tags={post.tags} />
 
           {theme.article.showShare && canRead && post.visibility === "public" && (
             <ShareLinks url={url} title={post.title} />

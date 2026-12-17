@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shared/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { isAppError } from "@/server/errors";
 import { getAutosave, getPostForEditor, STATUS_LABELS, type PostEditorDTO } from "@/modules/posts";
 import { can, type Actor } from "@/modules/rbac";
@@ -67,6 +68,11 @@ export default async function EditPostPage({ params }: PageProps<"/admin/posts/[
             </Link>{" "}
             · {post.derived.wordCount.toLocaleString("en-US")} words · {post.derived.readingTimeMin} min read
           </>
+        }
+        actions={
+          <Button asChild size="sm" variant="outline">
+            <Link href={`/admin/posts/${post.id}/preview`}>Site preview</Link>
+          </Button>
         }
       />
       {locked && (

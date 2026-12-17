@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuditLogs } from "@/modules/audit";
 import { ensureAuthorForUser } from "@/modules/authors";
+import { createCategory, getCategoryTree, flattenTree } from "@/modules/categories";
 import {
+  compareImportWithDraft,
+  createDraftFromImport,
   deleteSource,
   detectSource,
   getImport,
@@ -13,10 +16,12 @@ import {
   runImport,
   saveSource,
   setAdapterFactoryForTests,
+  suggestCategory,
 } from "@/modules/importer";
 import type { RetrievalOutcome } from "@/modules/importer/adapters/types";
 import { analyzePost } from "@/modules/moderation";
-import { createPost, Posts } from "@/modules/posts";
+import { createPost, getPostForEditor, Posts, updatePost } from "@/modules/posts";
+import { createTag, Tags } from "@/modules/tags";
 import type { Actor } from "@/modules/rbac";
 import { invalidateSettingsCache } from "@/modules/settings";
 import { resetDatabases } from "../support/db";
@@ -70,6 +75,10 @@ describe("story importer", () => {
       await expect(listSources(actor)).rejects.toMatchObject({ code: "FORBIDDEN" });
       await expect(saveSource(actor, { name: "x", domain: "x.example" })).rejects.toMatchObject({ code: "FORBIDDEN" });
       await expect(deleteSource(actor, "0".repeat(24))).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(createDraftFromImport(actor, { id: "0".repeat(24), title: "x" })).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
+      await expect(compareImportWithDraft(actor, "0".repeat(24))).rejects.toMatchObject({ code: "FORBIDDEN" });
     }
     expect(calls).toEqual([]); // nothing was fetched for anyone unauthorized
   });
@@ -209,5 +218,109 @@ describe("story importer", () => {
     expect(after?.text).toContain("The snow had not stopped");
     expect(before?.text).toContain("The rain had not stopped");
     expect(await ImportRecords().countDocuments()).toBe(1);
+  });
+
+  it("creates one unpublished draft with the extracted text unchanged", async () => {
+    await ensureAuthorForUser(superAdmin.userId);
+    const romance = await createCategory(superAdmin, { name: "Romance" });
+    await createCategory(superAdmin, { name: "Reunion", parentId: romance.id });
+    await createTag(superAdmin, { name: "Romance" });
+    const res = await runImport(superAdmin, { url: SNAP });
+    const raw = await getRawExtraction(superAdmin, res.id);
+    const categories = flattenTree(await getCategoryTree());
+    const suggested = suggestCategory(res.metadata, categories);
+    expect(suggested?.breadcrumb).toEqual(["Romance", "Reunion"]);
+
+    const draft = await createDraftFromImport(superAdmin, {
+      id: res.id,
+      title: "The Lake House (Part 1)",
+      categoryId: suggested!.id,
+      tags: ["romance", "second chances", "Second Chances"],
+      attribution: "Originally published by Velvet Rose on velvetnights.example.",
+    });
+    expect(draft.createdTags).toEqual(["second chances"]); // "romance" reused, case ignored; no duplicates
+    expect(await Tags().countDocuments()).toBe(2);
+
+    const post = await getPostForEditor(superAdmin, draft.postId);
+    expect(post.status).toBe("draft");
+    expect(post.live).toBeNull();
+    expect(post.title).toBe("The Lake House (Part 1)");
+    expect(post.categoryId).toBe(suggested!.id);
+    expect(post.tags.map((t) => t.name).sort()).toEqual(["Romance", "second chances"]);
+    expect(post.excerpt).toBe("Mara returns to the lake house after two years.");
+    expect(post.source).toEqual({
+      type: "imported",
+      url: "http://velvetnights.example/stories/the-lake-house-part-1/",
+      attribution: "Originally published by Velvet Rose on velvetnights.example.",
+    });
+    // Verbatim, adult vocabulary included: the stored document is the raw extraction.
+    expect(post.doc).toEqual(raw!.doc);
+    for (const p of STORY_PARAGRAPHS) expect(post.body.replace(/\s+/g, " ")).toContain(p.replace(/\s+/g, " "));
+
+    const record = await getImport(superAdmin, res.id);
+    expect(record.status).toBe("drafted");
+    expect(record.postId).toBe(draft.postId);
+    expect(await AuditLogs().countDocuments({ action: "importer.draft", targetId: res.id })).toBe(1);
+
+    // Never twice from one import.
+    await expect(createDraftFromImport(superAdmin, { id: res.id, title: "Again" })).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    expect(await Posts().countDocuments()).toBe(1);
+  });
+
+  it("refuses imports that are not ready and concurrent double submits", async () => {
+    await ensureAuthorForUser(superAdmin.userId);
+    next = () => ok(FOR_SALE_PAGE);
+    const failed = await runImport(superAdmin, { url: SNAP });
+    expect(failed.status).not.toBe("extracted");
+    await expect(createDraftFromImport(superAdmin, { id: failed.id, title: "x" })).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    await expect(createDraftFromImport(superAdmin, { id: failed.id, title: "" })).rejects.toMatchObject({
+      code: "VALIDATION",
+    });
+
+    next = () => ok(NORMAL_STORY);
+    const res = await runImport(superAdmin, { url: SNAP, refresh: true });
+    const results = await Promise.allSettled([
+      createDraftFromImport(superAdmin, { id: res.id, title: "One" }),
+      createDraftFromImport(superAdmin, { id: res.id, title: "Two" }),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(await Posts().countDocuments()).toBe(1);
+  });
+
+  it("releases the lock when the draft cannot be created", async () => {
+    await ensureAuthorForUser(superAdmin.userId);
+    const res = await runImport(superAdmin, { url: SNAP });
+    await expect(
+      createDraftFromImport(superAdmin, { id: res.id, title: "x", categoryId: "0".repeat(24) }),
+    ).rejects.toBeTruthy();
+    expect(await Posts().countDocuments()).toBe(0);
+    const ok2 = await createDraftFromImport(superAdmin, { id: res.id, title: "x" });
+    expect(ok2.postId).toMatch(/^[a-f0-9]{24}$/);
+  });
+
+  it("compares the raw extraction with the edited draft", async () => {
+    await ensureAuthorForUser(superAdmin.userId);
+    const res = await runImport(superAdmin, { url: SNAP });
+    expect(await compareImportWithDraft(superAdmin, res.id)).toBeNull();
+    const { postId } = await createDraftFromImport(superAdmin, { id: res.id, title: "The Lake House" });
+
+    const same = await compareImportWithDraft(superAdmin, res.id);
+    expect(same?.parts.every((p) => p.kind === "same")).toBe(true);
+    expect(same?.draftWords).toBe(same?.rawWords);
+
+    const post = await getPostForEditor(superAdmin, postId);
+    const edited = JSON.parse(JSON.stringify(post.doc).replace("The rain had not stopped", "The rain never stopped"));
+    await updatePost(superAdmin, { id: postId, baseVersion: post.version, title: post.title, doc: edited });
+
+    const diff = await compareImportWithDraft(superAdmin, res.id);
+    expect(diff?.granularity).toBe("word");
+    expect(diff?.parts.filter((p) => p.kind === "removed").map((p) => p.value.trim())).toEqual(["had not"]);
+    expect(diff?.parts.filter((p) => p.kind === "added").map((p) => p.value.trim())).toEqual(["never"]);
+    // The raw extraction itself is untouched.
+    expect((await getRawExtraction(superAdmin, res.id))?.text).toContain("The rain had not stopped");
   });
 });

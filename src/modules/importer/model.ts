@@ -92,6 +92,8 @@ const importSchema = new Schema(
     fetchedAt: { type: Date, default: null },
     hasRaw: { type: Boolean, default: false },
     postId: { type: Schema.Types.ObjectId, default: null },
+    /** Set while a draft is being created (a lock against double submits; stale after minutes). */
+    draftingAt: { type: Date, default: null },
     rights: {
       status: { type: String, enum: RIGHTS_STATUSES, default: "unverified" },
       holder: { type: String, default: "" },

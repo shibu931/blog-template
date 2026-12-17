@@ -228,3 +228,86 @@ export const DUPLICATE_LABELS: Record<DuplicateFinding["level"], string> = {
   title: "Very similar title",
   paragraph: "Shares long paragraphs",
 };
+
+// ---------- drafts ----------
+
+export const MAX_DRAFT_TAGS = 20;
+
+export const createDraftSchema = z.object({
+  id: z.string().regex(/^[a-f0-9]{24}$/, "Invalid id."),
+  title: z.string().trim().min(1, "Enter a title.").max(160, "At most 160 characters."),
+  categoryId: z
+    .string()
+    .regex(/^[a-f0-9]{24}$/, "Invalid id.")
+    .nullable()
+    .default(null),
+  /** Tag names: existing tags are reused (case ignored), missing ones created. */
+  tags: z
+    .array(z.string().trim().min(1).max(50, "Tag names are at most 50 characters."))
+    .max(MAX_DRAFT_TAGS, `At most ${MAX_DRAFT_TAGS} tags.`)
+    .default([]),
+  attribution: z.string().trim().max(200, "At most 200 characters.").default(""),
+});
+export type CreateDraftInput = z.input<typeof createDraftSchema>;
+
+export interface CreateDraftResult {
+  postId: string;
+  createdTags: string[];
+  skippedTags: string[];
+}
+
+/** "Originally published by X on site.com, 4 March 2009." (at most 200 characters). */
+export function defaultAttribution(item: Pick<ImportDTO, "metadata" | "source">): string {
+  const author = item.metadata?.author?.trim();
+  const host = item.source?.originalHost;
+  const date = item.metadata?.publishedAt ? new Date(item.metadata.publishedAt) : null;
+  const when =
+    date && !Number.isNaN(date.getTime())
+      ? date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
+      : null;
+  let text = "Originally published";
+  if (author) text += ` by ${author}`;
+  if (host) text += ` on ${host}`;
+  if (when) text += `, ${when}`;
+  return text === "Originally published" ? "" : `${text}.`.slice(0, 200);
+}
+
+/** The description as an excerpt: at most 400 characters, cut at a word boundary. */
+export function excerptFrom(description: string | null | undefined): string {
+  const text = (description ?? "").replace(/\s+/g, " ").trim();
+  if (text.length <= 400) return text;
+  const cut = text.slice(0, 399);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > 200 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+const nameKey = (s: string) =>
+  s
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/&/g, "and")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/**
+ * The site category that best matches the source's category and subcategory, by name, or
+ * null. A category named like the subcategory, under one named like the category, wins.
+ */
+export function suggestCategory<T extends { id: string; breadcrumb: string[] }>(
+  metadata: Pick<ExtractedMetadata, "category" | "subcategory"> | null,
+  categories: T[],
+): T | null {
+  if (!metadata) return null;
+  const cat = metadata.category ? nameKey(metadata.category) : "";
+  const sub = metadata.subcategory ? nameKey(metadata.subcategory) : "";
+  if (!cat && !sub) return null;
+  const leaf = (c: T) => nameKey(c.breadcrumb.at(-1) ?? "");
+  const has = (c: T, k: string) => c.breadcrumb.some((b) => nameKey(b) === k);
+  return (
+    (sub && cat ? categories.find((c) => leaf(c) === sub && has(c, cat)) : undefined) ??
+    (sub ? categories.find((c) => leaf(c) === sub) : undefined) ??
+    (cat ? categories.find((c) => leaf(c) === cat) : undefined) ??
+    null
+  );
+}

@@ -99,3 +99,47 @@ test("the Super Admin gets source detection, validation and profile management",
     page.getByRole("navigation", { name: "Story Importer" }).getByRole("link", { name: "Import history" }),
   ).toHaveAttribute("aria-current", "page");
 });
+
+test("the Super Admin turns an import into a draft, previews it and compares it with the extraction", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  // The seeded import (tests/e2e/start-server.ts): fixture HTML, no network.
+  await signIn(page, E2E_ADMIN.username, E2E_ADMIN.password, "/admin/importer/history");
+  await page.getByRole("link", { name: "The Lake House - Part 1" }).first().click();
+  await expect(page).toHaveURL(/\/admin\/importer\/[a-f0-9]{24}$/);
+  const importUrl = page.url();
+
+  await page.getByRole("button", { name: "Create draft" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Title")).toHaveValue("The Lake House - Part 1");
+  await expect(dialog.getByLabel("Tags")).toHaveValue("romance, second chances");
+  await expect(dialog.getByLabel("Attribution")).toHaveValue(
+    /^Originally published by Velvet Rose on velvetnights\.example/,
+  );
+  await dialog.getByLabel("Title").fill("");
+  await dialog.getByRole("button", { name: "Create draft" }).click();
+  await expect(dialog.getByText("Enter a title.")).toBeVisible();
+  await dialog.getByLabel("Title").fill("The Lake House");
+  await dialog.getByRole("button", { name: "Create draft" }).click();
+
+  // A draft in the normal editor, never published.
+  await expect(page).toHaveURL(/\/admin\/posts\/[a-f0-9]{24}$/);
+  await expect(page.getByRole("heading", { name: "The Lake House", level: 1 })).toBeVisible();
+
+  // Site preview: the public article template, not public itself.
+  await page.getByRole("link", { name: "Site preview" }).click();
+  await expect(page).toHaveURL(/\/admin\/posts\/[a-f0-9]{24}\/preview$/);
+  await expect(page.getByRole("status").filter({ hasText: "Readers can’t see this page" })).toBeVisible();
+  const article = page.locator("article");
+  await expect(article.getByRole("heading", { name: "The Lake House", level: 1 })).toBeVisible();
+  await expect(article.getByText("Not published")).toBeVisible();
+  await expect(article.getByText(/The rain had not stopped/)).toBeVisible();
+  await expect(article.getByRole("link", { name: "second chances" })).toBeVisible();
+
+  // The import now links its draft, and the comparison shows no edits yet.
+  await page.goto(importUrl);
+  await expect(page.getByRole("button", { name: "Create draft" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Compare" }).click();
+  await expect(page.getByText("The draft text is unchanged from the extraction.")).toBeVisible();
+});

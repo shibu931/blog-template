@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { defineAction } from "@/server/actions/define-action";
 import {
+  createDraftFromImport,
   deleteSource,
   detectSource,
   getImport,
@@ -13,7 +14,7 @@ import {
   runImport,
   saveSource,
 } from "./service";
-import { detectSourceSchema, IMPORT_STATUSES, runImportSchema, sourceSchema } from "./shared";
+import { createDraftSchema, detectSourceSchema, IMPORT_STATUSES, runImportSchema, sourceSchema } from "./shared";
 
 /** Every action requires `importer.manage` (Super Admin only); the service checks it again. */
 const access = { permissions: ["importer.manage"] } as { permissions: ["importer.manage"] };
@@ -97,5 +98,18 @@ export const deleteSourceAction = defineAction({
     await deleteSource(auth.actor, input.id);
     revalidatePath("/admin/importer");
     return { id: input.id };
+  },
+});
+
+export const createDraftAction = defineAction({
+  name: "importer.draft",
+  access,
+  input: createDraftSchema,
+  rateLimit: { limit: 60, windowMs: 60 * 60_000 },
+  handler: async ({ input, auth }) => {
+    const result = await createDraftFromImport(auth.actor, input);
+    revalidatePath("/admin/importer");
+    revalidatePath("/admin/posts");
+    return result;
   },
 });

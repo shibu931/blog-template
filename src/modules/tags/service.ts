@@ -6,7 +6,7 @@ import { recordAudit } from "@/modules/audit";
 import { can, type Actor } from "@/modules/rbac";
 import { cursorPaginate, type CursorPage, type SortDirection } from "@/server/db/pagination";
 import { withTransaction } from "@/server/db/transaction";
-import { errors } from "@/server/errors";
+import { errors, isAppError } from "@/server/errors";
 import { Tags } from "./model";
 import { tagFieldsSchema, updateTagSchema, type TagDTO } from "./schemas";
 
@@ -17,6 +17,7 @@ type TagDoc = {
   description: string;
   postCount: number;
   createdAt: Date;
+  nameKey: string;
 };
 
 function toDTO(doc: TagDoc): TagDTO {
@@ -160,6 +161,59 @@ export async function getTagsByIds(ids: string[], session?: ClientSession): Prom
     .session(session ?? null)
     .lean<TagDoc[]>();
   return new Map(docs.map((d) => [d._id.toString(), toDTO(d)]));
+}
+
+/**
+ * Finds tags by name, case-insensitively, and creates the missing ones (needs `tag.manage`).
+ * Returns the tag ids in the order given, without duplicates; names it may not create are
+ * listed in `skipped`.
+ */
+export async function findOrCreateTagsByName(
+  actor: Actor,
+  names: string[],
+): Promise<{ ids: string[]; created: string[]; skipped: string[] }> {
+  // First spelling wins among names that differ only in case.
+  const firstByKey = new Map<string, string>();
+  for (const n of names.map((x) => x.trim()).filter(Boolean))
+    if (!firstByKey.has(n.toLowerCase())) firstByKey.set(n.toLowerCase(), n);
+  const wanted = [...firstByKey.values()];
+  if (wanted.length === 0) return { ids: [], created: [], skipped: [] };
+  const lookup = async () =>
+    new Map(
+      (
+        await Tags()
+          .find({ nameKey: { $in: wanted.map((n) => n.toLowerCase()) } }, { nameKey: 1 })
+          .lean<Pick<TagDoc, "_id" | "nameKey">[]>()
+      ).map((d) => [d.nameKey, d._id.toString()]),
+    );
+  const found = await lookup();
+  const created: string[] = [];
+  const skipped: string[] = [];
+  const mayCreate = can(actor, "tag.manage");
+  for (const name of wanted) {
+    if (found.has(name.toLowerCase())) continue;
+    if (!mayCreate || !tagFieldsSchema.shape.name.safeParse(name).success) {
+      skipped.push(name);
+      continue;
+    }
+    try {
+      const tag = await createTag(actor, { name });
+      found.set(name.toLowerCase(), tag.id);
+      created.push(tag.name);
+    } catch (err) {
+      // Created concurrently, or its slug is taken by another tag: use what exists, else skip.
+      const again = await lookup();
+      const id = again.get(name.toLowerCase());
+      if (id) found.set(name.toLowerCase(), id);
+      else if (isAppError(err) && err.code === "VALIDATION") skipped.push(name);
+      else throw err;
+    }
+  }
+  const ids = wanted.flatMap((n) => {
+    const id = found.get(n.toLowerCase());
+    return id ? [id] : [];
+  });
+  return { ids, created, skipped };
 }
 
 export async function setTagPostCounts(counts: Map<string, number>, session?: ClientSession): Promise<void> {
