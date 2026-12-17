@@ -36,7 +36,9 @@ import {
   restoreRevisionSchema,
   transitionSchema,
   updatePostSchema,
+  type ContentWarning,
   type PostSeo,
+  type PostSeries,
   type PostStatus,
   type PostVisibility,
   type SourceType,
@@ -74,6 +76,8 @@ export interface LiveDoc {
   tagIds: Types.ObjectId[];
   visibility: PostVisibility;
   featuredMediaId?: Types.ObjectId | null;
+  series?: PostSeries;
+  contentWarnings?: ContentWarning[];
   publishedAt: Date;
   updatedAt: Date;
 }
@@ -102,6 +106,10 @@ export interface PostDoc {
   featuredMediaId?: Types.ObjectId | null;
   seo: PostSeo;
   source: { type: SourceType; url: string; attribution: string };
+  /** Missing on posts saved before series and warnings existed. */
+  series?: PostSeries;
+  contentWarnings?: ContentWarning[];
+  provenance?: ImportProvenance | null;
   status: PostStatus;
   flaggedFrom: PostStatus | null;
   scheduledAt: Date | null;
@@ -133,7 +141,13 @@ export interface RevisionDoc {
   text: string;
   wordCount: number;
   seo: PostSeo;
-  meta: { categoryId: Types.ObjectId | null; tagIds: Types.ObjectId[]; visibility: PostVisibility };
+  meta: {
+    categoryId: Types.ObjectId | null;
+    tagIds: Types.ObjectId[];
+    visibility: PostVisibility;
+    series?: PostSeries;
+    contentWarnings?: ContentWarning[];
+  };
   contentHash: string;
   createdAt: Date;
 }
@@ -143,6 +157,29 @@ export interface RevisionDoc {
 // ---------------------------------------------------------------------------------------
 
 export const contentPath = (slug: string) => `/content/${slug}`;
+
+/** A post drafted by the Story Importer, and whether its rights allow publishing. */
+export interface ImportProvenance {
+  importId: Types.ObjectId;
+  rightsStatus: string;
+  publishable: boolean;
+}
+
+export const IMPORT_RIGHTS_BLOCK_MESSAGE =
+  "This post was imported and its rights are not verified for publishing. A Super Admin must record the permission or licence in the Story Importer first.";
+
+/** Refuses to make an imported post public while its rights are unverified, disputed or rejected. */
+function assertPublishable(post: Pick<PostDoc, "provenance">): void {
+  if (post.provenance && !post.provenance.publishable) throw errors.unprocessable(IMPORT_RIGHTS_BLOCK_MESSAGE);
+}
+
+const seriesOf = (x: { series?: PostSeries | null }): PostSeries => ({
+  title: x.series?.title ?? "",
+  part: x.series?.part ?? null,
+});
+const warningsOf = (x: { contentWarnings?: ContentWarning[] | null }): ContentWarning[] => [
+  ...(x.contentWarnings ?? []),
+];
 
 const NOTES_KEPT = 200;
 
@@ -200,6 +237,8 @@ interface Snapshot {
   categoryId: string | null;
   tagIds: string[];
   visibility: PostVisibility;
+  series: PostSeries;
+  contentWarnings: ContentWarning[];
 }
 
 /** Stable hash of everything a revision records. Equal hash = nothing to snapshot. */
@@ -223,6 +262,9 @@ export function snapshotHash(s: Snapshot): string {
         s.categoryId,
         [...s.tagIds].sort(),
         s.visibility,
+        // Appended only when set, so snapshots of posts without them hash as before.
+        ...(s.series.title || s.series.part !== null ? [{ series: [s.series.title, s.series.part] }] : []),
+        ...(s.contentWarnings.length > 0 ? [{ warnings: [...s.contentWarnings].sort() }] : []),
       ]),
     )
     .digest("hex");
@@ -239,6 +281,8 @@ function snapshotOf(post: PostDoc): Snapshot {
     categoryId: post.categoryId?.toString() ?? null,
     tagIds: post.tagIds.map(String),
     visibility: post.visibility,
+    series: seriesOf(post),
+    contentWarnings: warningsOf(post),
   };
 }
 
@@ -363,6 +407,8 @@ async function createRevision(
           categoryId: s.categoryId ? oid(s.categoryId) : null,
           tagIds: s.tagIds.map(oid),
           visibility: s.visibility,
+          series: s.series,
+          contentWarnings: s.contentWarnings,
         },
         contentHash: snapshotHash(s),
       },
@@ -396,7 +442,15 @@ async function notifyAuthor(
 // Create / update
 // ---------------------------------------------------------------------------------------
 
-export async function createPost(actor: Actor, input: unknown): Promise<{ id: string; version: number }> {
+/**
+ * `provenance` is for the Story Importer only (it checks its own permission first): it is
+ * not part of the input schema, so no form or action can set it.
+ */
+export async function createPost(
+  actor: Actor,
+  input: unknown,
+  options: { provenance?: { importId: string; rightsStatus: string; publishable: boolean } } = {},
+): Promise<{ id: string; version: number }> {
   if (!can(actor, "post.create")) throw errors.forbidden();
   const data = createPostSchema.parse(input);
   // Idempotent and race-safe on its own; done before the transaction so its retry logic applies.
@@ -432,6 +486,8 @@ export async function createPost(actor: Actor, input: unknown): Promise<{ id: st
       categoryId: data.categoryId,
       tagIds,
       visibility: data.visibility,
+      series: data.series,
+      contentWarnings: data.contentWarnings,
     };
     const rev = await createRevision(
       { _id, revisionCount: 0 },
@@ -460,6 +516,9 @@ export async function createPost(actor: Actor, input: unknown): Promise<{ id: st
           featuredMediaId: data.featuredMediaId ? oid(data.featuredMediaId) : null,
           seo: data.seo,
           source: data.source,
+          series: data.series,
+          contentWarnings: data.contentWarnings,
+          provenance: options.provenance ? { ...options.provenance, importId: oid(options.provenance.importId) } : null,
           status: "draft",
           headRevisionId: rev.id,
           revisionCount: rev.number,
@@ -534,6 +593,8 @@ export async function updatePost(actor: Actor, input: unknown): Promise<SaveResu
       categoryId: data.categoryId,
       tagIds,
       visibility: data.visibility,
+      series: data.series,
+      contentWarnings: data.contentWarnings,
     };
     const changed = snapshotHash(next) !== snapshotHash(snapshotOf(post));
     const sourceChanged =
@@ -569,6 +630,8 @@ export async function updatePost(actor: Actor, input: unknown): Promise<SaveResu
         categoryId: data.categoryId ? oid(data.categoryId) : null,
         tagIds: tagIds.map(oid),
         visibility: data.visibility,
+        series: data.series,
+        contentWarnings: data.contentWarnings,
         seo: data.seo,
         headRevisionId: rev.id,
         revisionCount: rev.number,
@@ -638,6 +701,7 @@ async function settleScheduled(post: PostDoc, now: Date, session: ClientSession)
 /** Builds the public copy from the working copy. */
 async function makeLive(post: PostDoc, publishedAt: Date, now: Date, session: ClientSession): Promise<LiveDoc> {
   if (!post.headRevisionId) throw new Error(`post ${post._id.toString()} has no revision`);
+  assertPublishable(post);
   if (!(await slugAvailable(post.slug, post._id, session))) {
     throw errors.unprocessable("Another post uses this post's URL. Change the slug before publishing.");
   }
@@ -657,6 +721,8 @@ async function makeLive(post: PostDoc, publishedAt: Date, now: Date, session: Cl
     tagIds: post.tagIds,
     visibility: post.visibility,
     featuredMediaId: post.featuredMediaId ?? null,
+    series: seriesOf(post),
+    contentWarnings: warningsOf(post),
     // Republishing keeps the original publication date; `updatedAt` shows the change.
     publishedAt: post.live?.publishedAt ?? publishedAt,
     updatedAt: now,
@@ -903,6 +969,57 @@ export async function publishDueScheduledPosts(now = new Date(), postId?: string
   return settled;
 }
 
+/**
+ * Records a new rights decision on a post drafted by the Story Importer (which checks its
+ * own permission first). When publishing is no longer allowed, a scheduled post is taken
+ * off the schedule; a post already public stays public and is reported, so the Super Admin
+ * decides whether to archive it. Runs in the caller's transaction, beside the rights change.
+ */
+export async function updateImportProvenance(
+  actor: Actor,
+  postId: string,
+  provenance: { importId: string; rightsStatus: string; publishable: boolean },
+  session: ClientSession,
+  now = new Date(),
+): Promise<{ unscheduled: boolean; livePublic: boolean }> {
+  if (!Types.ObjectId.isValid(postId)) return { unscheduled: false, livePublic: false };
+  const found = await Posts().findById(postId).session(session).lean<PostDoc>();
+  if (!found) return { unscheduled: false, livePublic: false };
+  const post = await settleScheduled(found, now, session);
+  const set: Record<string, unknown> = {
+    provenance: { ...provenance, importId: oid(provenance.importId) },
+  };
+  const unscheduled = !provenance.publishable && post.status === "scheduled";
+  if (unscheduled) {
+    const settings = await getWorkflowSettings();
+    Object.assign(set, {
+      live: null,
+      liveText: "",
+      scheduledAt: null,
+      status: targetStatus("unschedule", settings),
+    });
+    if (post.firstPublishedAt && post.scheduledAt && post.firstPublishedAt.getTime() === post.scheduledAt.getTime()) {
+      set.firstPublishedAt = null;
+    }
+  }
+  await Posts().updateOne({ _id: post._id }, { $set: set }, { session });
+  if (unscheduled) {
+    await recordAudit(
+      {
+        actor,
+        action: "post.unscheduled",
+        targetType: "post",
+        targetId: postId,
+        changes: { status: [post.status, set.status] },
+        meta: { reason: "import_rights", rightsStatus: provenance.rightsStatus },
+      },
+      session,
+    );
+  }
+  const livePublic = !provenance.publishable && !!post.live && post.status === "published" && !post.deletedAt;
+  return { unscheduled, livePublic };
+}
+
 // ---------------------------------------------------------------------------------------
 // Editorial notes
 // ---------------------------------------------------------------------------------------
@@ -1030,6 +1147,8 @@ export async function restoreRevision(actor: Actor, input: unknown): Promise<Sav
       categoryId,
       tagIds,
       visibility: rev.meta.visibility,
+      series: seriesOf(rev.meta),
+      contentWarnings: warningsOf(rev.meta),
     };
     if (snapshotHash(snapshot) === snapshotHash(snapshotOf(post))) {
       throw errors.unprocessable("The post already matches this revision.");
@@ -1060,6 +1179,8 @@ export async function restoreRevision(actor: Actor, input: unknown): Promise<Sav
           categoryId: categoryId ? oid(categoryId) : null,
           tagIds: tagIds.map(oid),
           visibility: snapshot.visibility,
+          series: snapshot.series,
+          contentWarnings: snapshot.contentWarnings,
           seo: snapshot.seo,
           status,
           headRevisionId: created.id,

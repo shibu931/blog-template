@@ -9,7 +9,7 @@ import { env } from "@/env";
 import { Engagement } from "@/site/components/engagement";
 import { articleJsonLd, breadcrumbJsonLd } from "@/lib/jsonld";
 import { absoluteUrl, articleMetadata, notFoundMetadata } from "@/lib/seo";
-import { ArticleFeaturedImage, ArticleHeader, ArticleTags } from "@/site/components/article-parts";
+import { ArticleFeaturedImage, ArticleHeader, ArticleTags, ArticleWarnings } from "@/site/components/article-parts";
 import { JsonLd } from "@/site/components/json-ld";
 import { getSettings } from "@/modules/settings";
 import { getAuth } from "@/modules/auth";
@@ -115,7 +115,10 @@ async function Article({ params }: Pick<PageProps<"/content/[slug]">, "params">)
             author={post.author ? { name: post.author.name, slug: post.author.slug } : null}
             publishedAt={post.publishedAt}
             readingTimeMin={post.readingTimeMin}
+            series={post.series}
           />
+
+          <ArticleWarnings warnings={post.contentWarnings} />
 
           <ArticleFeaturedImage image={post.featuredImage} />
 

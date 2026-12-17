@@ -29,7 +29,17 @@ import {
 import type { AutosaveDTO } from "../shared";
 import { ConflictPanel, type LatestPost } from "./conflict-panel";
 import { PostInsights } from "./post-insights";
-import { postFieldsSchema, SOURCE_TYPES, VISIBILITY_LABELS, POST_VISIBILITIES, type PostFieldsInput } from "../schemas";
+import {
+  CONTENT_WARNING_LABELS,
+  CONTENT_WARNINGS,
+  postFieldsSchema,
+  SOURCE_TYPES,
+  VISIBILITY_LABELS,
+  POST_VISIBILITIES,
+  type ContentWarning,
+  type PostFieldsInput,
+} from "../schemas";
+import { Input } from "@/components/ui/input";
 import { FeaturedImageField } from "./featured-image-field";
 import { TagPicker, type TagOption } from "./tag-picker";
 
@@ -103,6 +113,8 @@ export function PostForm({
     featuredMediaId: null,
     seo: { title: "", description: "", canonicalUrl: "", focusKeyword: "", noindex: false },
     source: { type: "original", url: "", attribution: "" },
+    series: { title: "", part: null },
+    contentWarnings: [],
     ...initial,
   };
 
@@ -466,6 +478,72 @@ export function PostForm({
                       </FieldContent>
                     </Field>
                   )}
+                />
+              </FieldGroup>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle as="h2">Series and warnings</CardTitle>
+              <CardDescription>
+                For multi-part stories, and advisories shown to readers before the text.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <FieldGroup>
+                <TextField control={form.control} name="series.title" label="Series title" maxLength={160} />
+                <Controller
+                  control={form.control}
+                  name="series.part"
+                  render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid || undefined}>
+                      <FieldLabel htmlFor="field-series-part">Part number</FieldLabel>
+                      <Input
+                        id="field-series-part"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={999}
+                        className="w-28"
+                        value={field.value ?? ""}
+                        onBlur={field.onBlur}
+                        onChange={(e) => field.onChange(e.target.value === "" ? null : Number(e.target.value))}
+                        aria-invalid={fieldState.invalid || undefined}
+                      />
+                      {fieldState.error && <FieldError>{fieldState.error.message}</FieldError>}
+                    </Field>
+                  )}
+                />
+                <Controller
+                  control={form.control}
+                  name="contentWarnings"
+                  render={({ field }) => {
+                    const selected = new Set<ContentWarning>(field.value ?? []);
+                    const toggle = (w: ContentWarning, on: boolean) => {
+                      const next = new Set(selected);
+                      if (on) next.add(w);
+                      else next.delete(w);
+                      field.onChange(CONTENT_WARNINGS.filter((x) => next.has(x)));
+                    };
+                    return (
+                      <fieldset className="flex flex-col gap-2">
+                        <legend className="mb-1 text-sm font-medium">Content warnings</legend>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {CONTENT_WARNINGS.map((w) => (
+                            <label key={w} className="flex items-center gap-2 text-sm">
+                              <input
+                                type="checkbox"
+                                className="size-4 accent-primary"
+                                checked={selected.has(w)}
+                                onChange={(e) => toggle(w, e.target.checked)}
+                              />
+                              {CONTENT_WARNING_LABELS[w]}
+                            </label>
+                          ))}
+                        </div>
+                      </fieldset>
+                    );
+                  }}
                 />
               </FieldGroup>
             </CardContent>

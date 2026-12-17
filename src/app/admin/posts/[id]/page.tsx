@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { isAppError } from "@/server/errors";
+import { RIGHTS_LABELS, RIGHTS_STATUSES, type RightsStatus } from "@/modules/importer/shared";
 import { getAutosave, getPostForEditor, STATUS_LABELS, type PostEditorDTO } from "@/modules/posts";
 import { can, type Actor } from "@/modules/rbac";
 import { getEditorMode } from "@/modules/users";
@@ -75,6 +76,25 @@ export default async function EditPostPage({ params }: PageProps<"/admin/posts/[
           </Button>
         }
       />
+      {post.provenance && !post.provenance.publishable && (
+        <Alert>
+          <AlertTitle>Imported story: publishing blocked</AlertTitle>
+          <AlertDescription>
+            <p>
+              Rights status:{" "}
+              {RIGHTS_STATUSES.includes(post.provenance.rightsStatus as RightsStatus)
+                ? RIGHTS_LABELS[post.provenance.rightsStatus as RightsStatus]
+                : post.provenance.rightsStatus}
+              . It can be edited and reviewed, but not published or scheduled until a Super Admin verifies the rights.{" "}
+              {can(actor, "importer.manage") && (
+                <Link href={`/admin/importer/${post.provenance.importId}`} className="underline underline-offset-4">
+                  Manage rights
+                </Link>
+              )}
+            </p>
+          </AlertDescription>
+        </Alert>
+      )}
       {locked && (
         <Alert>
           <AlertTitle>Read-only</AlertTitle>
@@ -102,6 +122,8 @@ export default async function EditPostPage({ params }: PageProps<"/admin/posts/[
             featuredMediaId: post.featuredMediaId,
             seo: post.seo,
             source: post.source,
+            series: post.series,
+            contentWarnings: post.contentWarnings,
           }}
           initialTags={post.tags}
         />

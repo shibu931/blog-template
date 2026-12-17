@@ -11,7 +11,13 @@ import { getDisplayNames } from "@/modules/users";
 import { cursorPaginate, type CursorPage, type SortDirection } from "@/server/db/pagination";
 import { errors } from "@/server/errors";
 import { PostRevisions, Posts } from "./model";
-import { POST_STATUSES, type PostSortField, type PostStatus, type WorkflowAction } from "./schemas";
+import {
+  CONTENT_WARNING_LABELS,
+  POST_STATUSES,
+  type PostSortField,
+  type PostStatus,
+  type WorkflowAction,
+} from "./schemas";
 import { accessContext, contentPath, getWorkflowSettings, type PostDoc, type RevisionDoc } from "./service";
 import type { PostEditorDTO, PostListItemDTO, RevisionComparisonDTO, RevisionListItemDTO } from "./shared";
 import {
@@ -261,6 +267,15 @@ export async function getPostForEditor(actor: Actor, id: string, now = new Date(
       noindex: post.seo.noindex,
     },
     source: { type: post.source.type, url: post.source.url, attribution: post.source.attribution },
+    series: { title: post.series?.title ?? "", part: post.series?.part ?? null },
+    contentWarnings: [...(post.contentWarnings ?? [])],
+    provenance: post.provenance
+      ? {
+          importId: post.provenance.importId.toString(),
+          rightsStatus: post.provenance.rightsStatus,
+          publishable: post.provenance.publishable,
+        }
+      : null,
     derived: {
       wordCount: post.derived.wordCount,
       charCount: post.derived.charCount,
@@ -382,6 +397,14 @@ export async function compareRevisions(
   push("Category", categoryLabel(from.meta.categoryId), categoryLabel(to.meta.categoryId));
   push("Tags", tagLabel(from.meta.tagIds), tagLabel(to.meta.tagIds));
   push("Visibility", from.meta.visibility, to.meta.visibility);
+  const seriesLabel = (r: RevisionDoc) => {
+    const { title = "", part = null } = r.meta.series ?? {};
+    return [title, part !== null ? `part ${part}` : ""].filter(Boolean).join(", ") || "None";
+  };
+  push("Series", seriesLabel(from), seriesLabel(to));
+  const warningsLabel = (r: RevisionDoc) =>
+    (r.meta.contentWarnings ?? []).map((w) => CONTENT_WARNING_LABELS[w]).join(", ") || "None";
+  push("Content warnings", warningsLabel(from), warningsLabel(to));
   push("SEO title", from.seo.title, to.seo.title);
   push("SEO description", from.seo.description, to.seo.description);
   push("Canonical URL", from.seo.canonicalUrl, to.seo.canonicalUrl);

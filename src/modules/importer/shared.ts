@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { postSeriesSchema } from "@/modules/posts/shared";
 
 /** Client-safe importer types and schemas (Story Importer, Super Admin only). */
 
@@ -184,6 +185,8 @@ export interface ImportDTO {
     holder: string;
     reference: string;
     scope: string;
+    notes: string;
+    verifiedBy: string | null;
     verifiedAt: string | null;
   };
   fromCache: boolean;
@@ -247,6 +250,7 @@ export const createDraftSchema = z.object({
     .max(MAX_DRAFT_TAGS, `At most ${MAX_DRAFT_TAGS} tags.`)
     .default([]),
   attribution: z.string().trim().max(200, "At most 200 characters.").default(""),
+  series: postSeriesSchema.default({ title: "", part: null }),
 });
 export type CreateDraftInput = z.input<typeof createDraftSchema>;
 
@@ -311,3 +315,53 @@ export function suggestCategory<T extends { id: string; breadcrumb: string[] }>(
     null
   );
 }
+
+// ---------- rights ----------
+
+/** What each status needs on record before it can be set. */
+export const RIGHTS_REQUIREMENTS: Partial<Record<RightsStatus, { holder: boolean; reference: boolean }>> = {
+  permission_verified: { holder: true, reference: true },
+  licensed: { holder: true, reference: true },
+  public_domain_verified: { holder: false, reference: true },
+};
+
+export const RIGHTS_HELP: Record<RightsStatus, string> = {
+  unverified: "No permission on record yet. Drafts are allowed; publishing is not.",
+  permission_verified: "The rights holder gave written permission. Record who and where it is kept.",
+  licensed: "Covered by a licence (for example Creative Commons). Record the licence and where it is stated.",
+  public_domain_verified: "Checked to be in the public domain. Record how this was verified.",
+  disputed: "Someone contests the rights. Publishing is blocked until resolved.",
+  rejected: "Permission was refused or withdrawn. Publishing is blocked.",
+};
+
+export const setRightsSchema = z
+  .object({
+    id: z.string().regex(/^[a-f0-9]{24}$/, "Invalid id."),
+    status: z.enum(RIGHTS_STATUSES),
+    holder: z.string().trim().max(200, "At most 200 characters.").default(""),
+    reference: z.string().trim().max(500, "At most 500 characters.").default(""),
+    scope: z.string().trim().max(500, "At most 500 characters.").default(""),
+    notes: z.string().trim().max(2000, "At most 2000 characters.").default(""),
+  })
+  .superRefine((v, ctx) => {
+    const need = RIGHTS_REQUIREMENTS[v.status];
+    if (need?.holder && !v.holder)
+      ctx.addIssue({ code: "custom", path: ["holder"], message: "Name the rights holder for this status." });
+    if (need?.reference && !v.reference)
+      ctx.addIssue({
+        code: "custom",
+        path: ["reference"],
+        message: "Say where the permission, licence or verification is recorded.",
+      });
+  });
+export type SetRightsInput = z.input<typeof setRightsSchema>;
+
+export interface SetRightsResult {
+  item: ImportDTO;
+  /** The draft was scheduled and was taken off the schedule (publishing is no longer allowed). */
+  unscheduled: boolean;
+  /** The draft is already public although publishing is no longer allowed. */
+  livePublic: boolean;
+}
+
+export const isPublishableRights = (status: RightsStatus) => PUBLISHABLE_RIGHTS.includes(status);

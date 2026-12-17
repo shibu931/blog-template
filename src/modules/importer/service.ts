@@ -7,7 +7,7 @@ import { deriveContent, documentToPlainText, type PostDocument } from "@/editor/
 import { prepareDocument } from "@/editor/validate";
 import { recordAudit } from "@/modules/audit";
 import { findDuplicates, fingerprint } from "@/modules/moderation";
-import { createPost, getPostForEditor, listPostsForComparison } from "@/modules/posts";
+import { createPost, getPostForEditor, listPostsForComparison, updateImportProvenance } from "@/modules/posts";
 import { can, type Actor } from "@/modules/rbac";
 import { getSettings } from "@/modules/settings";
 import { findOrCreateTagsByName } from "@/modules/tags";
@@ -24,6 +24,10 @@ import { ImportRecords, ImportSources } from "./model";
 import {
   createDraftSchema,
   excerptFrom,
+  isPublishableRights,
+  RIGHTS_LABELS,
+  setRightsSchema,
+  type SetRightsResult,
   runImportSchema,
   type CreateDraftResult,
   sourceSchema,
@@ -336,6 +340,8 @@ type ImportDoc = {
     holder: string;
     reference: string;
     scope: string;
+    notes?: string;
+    verifiedBy: Types.ObjectId | null;
     verifiedAt: Date | null;
   };
   attempts: number;
@@ -372,6 +378,8 @@ function toDTO(d: ImportDoc, fromCache = false): ImportDTO {
       holder: d.rights.holder,
       reference: d.rights.reference,
       scope: d.rights.scope,
+      notes: d.rights.notes ?? "",
+      verifiedBy: d.rights.verifiedBy?.toString() ?? null,
       verifiedAt: d.rights.verifiedAt?.toISOString() ?? null,
     },
     fromCache,
@@ -451,6 +459,7 @@ export async function runImport(actor: Actor, raw: RunImportInput, retryOf?: str
       holder: profile?.rightsHolder ?? "",
       reference: profile?.permissionReference ?? "",
       scope: profile?.permissionScope ?? "",
+      notes: "",
       verifiedBy: null,
       verifiedAt: null,
     },
@@ -741,18 +750,29 @@ export async function createDraftFromImport(actor: Actor, raw: unknown): Promise
   try {
     const tags = await findOrCreateTagsByName(actor, input.tags);
     const originalUrl = record.source?.originalUrl ?? "";
-    const post = await createPost(actor, {
-      title: input.title,
-      excerpt: excerptFrom(record.metadata?.description),
-      doc: extraction.doc,
-      categoryId: input.categoryId,
-      tagIds: tags.ids,
-      source: {
-        type: "imported",
-        url: /^https?:\/\//i.test(originalUrl) && originalUrl.length <= 2048 ? originalUrl : "",
-        attribution: input.attribution,
+    const post = await createPost(
+      actor,
+      {
+        title: input.title,
+        excerpt: excerptFrom(record.metadata?.description),
+        doc: extraction.doc,
+        categoryId: input.categoryId,
+        tagIds: tags.ids,
+        source: {
+          type: "imported",
+          url: /^https?:\/\//i.test(originalUrl) && originalUrl.length <= 2048 ? originalUrl : "",
+          attribution: input.attribution,
+        },
+        series: input.series,
       },
-    });
+      {
+        provenance: {
+          importId: input.id,
+          rightsStatus: record.rights.status,
+          publishable: isPublishableRights(record.rights.status),
+        },
+      },
+    );
     await ImportRecords().updateOne(
       { _id: id },
       { $set: { postId: new Types.ObjectId(post.id), status: "drafted", draftingAt: null } },
@@ -826,4 +846,91 @@ export async function compareImportWithDraft(actor: Actor, id: string): Promise<
     addedWords: parts.filter((p) => p.kind === "added").reduce((n, p) => n + wordsIn(p.value), 0),
     removedWords: parts.filter((p) => p.kind === "removed").reduce((n, p) => n + wordsIn(p.value), 0),
   };
+}
+
+// ---------- rights ----------
+
+/**
+ * Records the rights decision for an import (Super Admin only), audited with before and
+ * after. A draft made from it follows: publishing is allowed only for verified statuses.
+ */
+export async function setImportRights(actor: Actor, raw: unknown): Promise<SetRightsResult> {
+  guard(actor);
+  const parsed = setRightsSchema.safeParse(raw);
+  if (!parsed.success) throw errors.validation("Check the highlighted fields.", zodFieldErrors(parsed.error));
+  const input = parsed.data;
+  const id = oid(input.id);
+  const record = id ? await ImportRecords().findById(id).lean<ImportDoc>() : null;
+  if (!record) throw errors.notFound("Import not found.");
+
+  const publishable = isPublishableRights(input.status);
+  const before = record.rights;
+  const unchanged =
+    before.status === input.status &&
+    before.holder === input.holder &&
+    before.reference === input.reference &&
+    before.scope === input.scope &&
+    (before.notes ?? "") === input.notes;
+  if (unchanged) return { item: toDTO(record), unscheduled: false, livePublic: false };
+
+  // Whoever confirms a verified status (or changes its evidence) is recorded as verifying it.
+  const verified = publishable
+    ? { verifiedBy: new Types.ObjectId(actor.userId), verifiedAt: new Date() }
+    : { verifiedBy: null, verifiedAt: null };
+  return withTransaction(async (session) => {
+    const updated = await ImportRecords()
+      .findOneAndUpdate(
+        { _id: id },
+        {
+          $set: {
+            rights: {
+              status: input.status,
+              holder: input.holder,
+              reference: input.reference,
+              scope: input.scope,
+              notes: input.notes,
+              ...verified,
+            },
+          },
+        },
+        { returnDocument: "after", session },
+      )
+      .lean<ImportDoc>();
+
+    let outcome = { unscheduled: false, livePublic: false };
+    if (record.postId) {
+      outcome = await updateImportProvenance(
+        actor,
+        record.postId.toString(),
+        {
+          importId: input.id,
+          rightsStatus: input.status,
+          publishable,
+        },
+        session,
+      );
+    }
+    const changes: Record<string, [unknown, unknown]> = {};
+    for (const k of ["status", "holder", "reference", "scope", "notes"] as const) {
+      const a = k === "notes" ? (before.notes ?? "") : before[k];
+      if (a !== input[k]) changes[k] = [a, input[k]];
+    }
+    await recordAudit(
+      {
+        actor,
+        action: "importer.rights",
+        targetType: "importRecord",
+        targetId: input.id,
+        changes,
+        meta: {
+          status: RIGHTS_LABELS[input.status],
+          postId: record.postId?.toString() ?? null,
+          unscheduled: outcome.unscheduled,
+          livePublic: outcome.livePublic,
+        },
+      },
+      session,
+    );
+    return { item: toDTO(updated!), ...outcome };
+  });
 }

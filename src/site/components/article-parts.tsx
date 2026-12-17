@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { formatDate } from "@/lib/format";
 import { mediaSrcSet, mediaUrl } from "@/lib/media-url";
+import { CONTENT_WARNING_LABELS, type ContentWarning, type PostSeries } from "@/modules/posts/shared";
 import { fontClass, type ThemeConfig } from "@/modules/themes/shared";
 
 /**
@@ -18,6 +19,15 @@ export interface ArticleHeaderProps {
   /** ISO date; null for a post not published yet. */
   publishedAt: string | null;
   readingTimeMin: number;
+  series?: PostSeries;
+}
+
+/** "Part 2 of The Lake House", "Part 2", or the series title alone. */
+export function seriesLabel(series: PostSeries | undefined): string | null {
+  if (!series) return null;
+  const title = series.title.trim();
+  if (series.part !== null) return title ? `Part ${series.part} of ${title}` : `Part ${series.part}`;
+  return title || null;
 }
 
 export function ArticleHeader({
@@ -28,7 +38,9 @@ export function ArticleHeader({
   author,
   publishedAt,
   readingTimeMin,
+  series,
 }: ArticleHeaderProps) {
+  const part = seriesLabel(series);
   const meta = [
     publishedAt ? <time dateTime={publishedAt}>{formatDate(publishedAt)}</time> : "Not published",
     readingTimeMin > 0 ? `${readingTimeMin} min read` : null,
@@ -42,6 +54,7 @@ export function ArticleHeader({
           </Link>
         </nav>
       )}
+      {part && <p className="text-sm font-medium tracking-wide text-muted-foreground uppercase">{part}</p>}
       <h1
         className={`text-3xl font-semibold tracking-tight text-balance sm:text-4xl ${fontClass(theme.tokens.headingFont)}`}
       >
@@ -113,5 +126,16 @@ export function ArticleTags({ tags }: { tags: { name: string; slug: string }[] }
         ))}
       </ul>
     </footer>
+  );
+}
+
+/** Reader advisories, before the story text. */
+export function ArticleWarnings({ warnings }: { warnings: ContentWarning[] }) {
+  if (warnings.length === 0) return null;
+  return (
+    <aside aria-label="Content warnings" className="rounded-[var(--radius)] border border-dashed p-4 text-sm">
+      <p className="font-medium">Content warnings</p>
+      <p className="text-muted-foreground">{warnings.map((w) => CONTENT_WARNING_LABELS[w]).join(" · ")}</p>
+    </aside>
   );
 }

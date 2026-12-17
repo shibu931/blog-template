@@ -99,6 +99,7 @@ const importSchema = new Schema(
       holder: { type: String, default: "" },
       reference: { type: String, default: "" },
       scope: { type: String, default: "" },
+      notes: { type: String, default: "" },
       verifiedBy: { type: Schema.Types.ObjectId, default: null },
       verifiedAt: { type: Date, default: null },
     },

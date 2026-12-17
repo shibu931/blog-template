@@ -485,6 +485,61 @@ describe("posts", () => {
     });
   });
 
+  describe("series and content warnings", () => {
+    it("are revisioned, published with the live copy and restorable", async () => {
+      const admin = await writer("admin");
+      const { id } = await draft(admin, {
+        series: { title: "The Lake House", part: 1 },
+        contentWarnings: ["violence", "sexual_content", "violence"],
+      });
+      let view = await editorView(admin, id);
+      expect(view.series).toEqual({ title: "The Lake House", part: 1 });
+      expect(view.contentWarnings).toEqual(["sexual_content", "violence"]); // fixed order, no duplicates
+
+      await applyTransition(admin, { id, action: "publish" });
+      const live = await getPublicPostBySlug("hello-world");
+      expect(live.kind === "post" && [live.post.series, live.post.contentWarnings]).toEqual([
+        { title: "The Lake House", part: 1 },
+        ["sexual_content", "violence"],
+      ]);
+
+      // Changing only the warnings is a content change: new revision, live copy untouched.
+      await save(admin, id, { series: { title: "The Lake House", part: 2 }, contentWarnings: [] });
+      view = await editorView(admin, id);
+      expect(view.revisionCount).toBe(2);
+      const revisions = await listRevisions(admin, id);
+      const diff = await compareRevisions(admin, id, revisions[1]!.id, revisions[0]!.id);
+      expect(diff.fields).toEqual([
+        { label: "Series", from: "The Lake House, part 1", to: "The Lake House, part 2" },
+        { label: "Content warnings", from: "Explicit sexual content, Violence", to: "None" },
+      ]);
+      const stillLive = await getPublicPostBySlug("hello-world");
+      expect(stillLive.kind === "post" && stillLive.post.contentWarnings).toEqual(["sexual_content", "violence"]);
+
+      await restoreRevision(admin, { id, revisionId: revisions[1]!.id, baseVersion: view.version });
+      view = await editorView(admin, id);
+      expect([view.series.part, view.contentWarnings]).toEqual([1, ["sexual_content", "violence"]]);
+    });
+
+    it("rejects unknown warnings and invalid part numbers", async () => {
+      const admin = await writer("admin");
+      await expect(draft(admin, { contentWarnings: ["gore"] })).rejects.toThrow();
+      await expect(draft(admin, { series: { title: "S", part: 0 } })).rejects.toThrow();
+      expect(await Posts().countDocuments()).toBe(0);
+    });
+
+    it("posts saved before the fields existed read as empty and keep their hash", async () => {
+      const admin = await writer("admin");
+      const { id } = await draft(admin);
+      await Posts().updateOne({ _id: id }, { $unset: { series: 1, contentWarnings: 1 } });
+      const view = await editorView(admin, id);
+      expect([view.series, view.contentWarnings]).toEqual([{ title: "", part: null }, []]);
+      // Saving the same content creates no revision.
+      const res = await save(admin, id, {});
+      expect(res.revisionCreated).toBe(false);
+    });
+  });
+
   describe("taxonomy", () => {
     it("filters by category subtree, keeps counts and reassigns on category delete", async () => {
       const { actor: admin } = await makeActor("admin");

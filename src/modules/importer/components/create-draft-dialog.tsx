@@ -28,6 +28,7 @@ export interface DraftDefaults {
   sourceCategory: string | null;
   tags: string[];
   attribution: string;
+  series: { title: string; part: number | null };
 }
 
 const splitTags = (v: string) =>
@@ -51,6 +52,8 @@ export function CreateDraftDialog({
   const [categoryId, setCategoryId] = useState(defaults.categoryId ?? NONE);
   const [tags, setTags] = useState(defaults.tags.join(", "));
   const [attribution, setAttribution] = useState(defaults.attribution);
+  const [seriesTitle, setSeriesTitle] = useState(defaults.series.title);
+  const [part, setPart] = useState(defaults.series.part === null ? "" : String(defaults.series.part));
   const [errors, setErrors] = useState<Record<string, string[] | undefined>>({});
   const [message, setMessage] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -67,6 +70,7 @@ export function CreateDraftDialog({
         categoryId: categoryId === NONE ? null : categoryId,
         tags: splitTags(tags),
         attribution,
+        series: { title: seriesTitle, part: part === "" ? null : Number(part) },
       });
       if (!res.ok) {
         setErrors(res.error.fieldErrors ?? {});
@@ -145,6 +149,32 @@ export function CreateDraftDialog({
             </FieldDescription>
             {err("tags") && <FieldError>{err("tags")}</FieldError>}
           </Field>
+          <div className="grid gap-4 sm:grid-cols-[1fr_7rem]">
+            <Field data-invalid={!!err("series.title") || undefined}>
+              <FieldLabel htmlFor={id("series")}>Series title</FieldLabel>
+              <Input
+                id={id("series")}
+                value={seriesTitle}
+                onChange={(e) => setSeriesTitle(e.target.value)}
+                maxLength={160}
+              />
+              {err("series.title") && <FieldError>{err("series.title")}</FieldError>}
+            </Field>
+            <Field data-invalid={!!err("series.part") || undefined}>
+              <FieldLabel htmlFor={id("part")}>Part</FieldLabel>
+              <Input
+                id={id("part")}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={999}
+                value={part}
+                onChange={(e) => setPart(e.target.value)}
+                aria-invalid={!!err("series.part") || undefined}
+              />
+              {err("series.part") && <FieldError>{err("series.part")}</FieldError>}
+            </Field>
+          </div>
           <Field data-invalid={!!err("attribution") || undefined}>
             <FieldLabel htmlFor={id("attribution")}>Attribution</FieldLabel>
             <Input

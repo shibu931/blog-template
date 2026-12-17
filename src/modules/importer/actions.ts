@@ -1,11 +1,12 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 import { defineAction } from "@/server/actions/define-action";
 import {
   createDraftFromImport,
   deleteSource,
+  setImportRights,
   detectSource,
   getImport,
   listImports,
@@ -14,7 +15,14 @@ import {
   runImport,
   saveSource,
 } from "./service";
-import { createDraftSchema, detectSourceSchema, IMPORT_STATUSES, runImportSchema, sourceSchema } from "./shared";
+import {
+  createDraftSchema,
+  detectSourceSchema,
+  setRightsSchema,
+  IMPORT_STATUSES,
+  runImportSchema,
+  sourceSchema,
+} from "./shared";
 
 /** Every action requires `importer.manage` (Super Admin only); the service checks it again. */
 const access = { permissions: ["importer.manage"] } as { permissions: ["importer.manage"] };
@@ -110,6 +118,27 @@ export const createDraftAction = defineAction({
     const result = await createDraftFromImport(auth.actor, input);
     revalidatePath("/admin/importer");
     revalidatePath("/admin/posts");
+    return result;
+  },
+});
+
+export const setRightsAction = defineAction({
+  name: "importer.rights",
+  access,
+  input: setRightsSchema,
+  rateLimit: { limit: 120, windowMs: 60 * 60_000 },
+  handler: async ({ input, auth }) => {
+    const result = await setImportRights(auth.actor, input);
+    revalidatePath("/admin/importer");
+    if (result.item.postId) {
+      revalidatePath("/admin/posts");
+      revalidatePath(`/admin/posts/${result.item.postId}`);
+    }
+    if (result.unscheduled) {
+      // A scheduled post's public copy was removed.
+      revalidatePath("/content/[slug]", "page");
+      updateTag("posts");
+    }
     return result;
   },
 });

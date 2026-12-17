@@ -1,7 +1,7 @@
 import "server-only";
 import { Schema } from "mongoose";
 import { defineModel } from "@/server/db/model";
-import { POST_STATUSES, POST_VISIBILITIES, SOURCE_TYPES } from "./schemas";
+import { CONTENT_WARNINGS, POST_STATUSES, POST_VISIBILITIES, SOURCE_TYPES } from "./schemas";
 
 /**
  * Posts (DATABASE_SCHEMA.md §1.3). Working copy at the top level; `live` is the copy the
@@ -33,6 +33,12 @@ const derivedSchema = new Schema(
   { _id: false },
 );
 
+const seriesSchema = new Schema(
+  { title: { type: String, default: "" }, part: { type: Number, default: null } },
+  { _id: false },
+);
+const warningsField = { type: [{ type: String, enum: CONTENT_WARNINGS }], default: [] };
+
 const liveSchema = new Schema(
   {
     revisionId: { type: Schema.Types.ObjectId, required: true },
@@ -47,6 +53,8 @@ const liveSchema = new Schema(
     tagIds: { type: [Schema.Types.ObjectId], default: [] },
     visibility: { type: String, enum: POST_VISIBILITIES, required: true },
     featuredMediaId: { type: Schema.Types.ObjectId, default: null },
+    series: { type: seriesSchema, default: () => ({}) },
+    contentWarnings: warningsField,
     publishedAt: { type: Date, required: true },
     updatedAt: { type: Date, required: true },
   },
@@ -87,6 +95,24 @@ const postSchema = new Schema(
       url: { type: String, default: "" },
       attribution: { type: String, default: "" },
     },
+    series: { type: seriesSchema, default: () => ({}) },
+    contentWarnings: warningsField,
+    /**
+     * Set by the Story Importer for a post drafted from an import: publishing is refused
+     * unless the import's rights status allows it (see `assertPublishable`).
+     */
+    provenance: {
+      type: new Schema(
+        {
+          importId: { type: Schema.Types.ObjectId, required: true },
+          rightsStatus: { type: String, required: true },
+          /** Decided by the importer from the rights status; posts only enforce it. */
+          publishable: { type: Boolean, required: true, default: false },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
     status: { type: String, enum: POST_STATUSES, required: true, default: "draft" },
     /** Status to return to when a moderation flag is lifted. */
     flaggedFrom: { type: String, enum: [...POST_STATUSES, null], default: null },
@@ -120,6 +146,7 @@ postSchema.index(
   { weights: { "live.title": 10, "live.excerpt": 4, liveText: 1 }, name: "public_search", default_language: "none" },
 );
 postSchema.index({ categoryId: 1 });
+postSchema.index({ "provenance.importId": 1 }, { sparse: true });
 postSchema.index({ tagIds: 1 });
 postSchema.index({ status: 1, scheduledAt: 1 }, { partialFilterExpression: { status: "scheduled" } });
 
@@ -149,6 +176,8 @@ const revisionSchema = new Schema(
       categoryId: { type: Schema.Types.ObjectId, default: null },
       tagIds: { type: [Schema.Types.ObjectId], default: [] },
       visibility: { type: String, enum: POST_VISIBILITIES, default: "public" },
+      series: { type: seriesSchema, default: () => ({}) },
+      contentWarnings: warningsField,
     },
     contentHash: { type: String, required: true },
   },

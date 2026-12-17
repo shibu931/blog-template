@@ -45,6 +45,8 @@ const SUMMARY_PROJECTION = {
   "live.tagIds": 1,
   "live.visibility": 1,
   "live.featuredMediaId": 1,
+  "live.series": 1,
+  "live.contentWarnings": 1,
   "live.publishedAt": 1,
   "live.updatedAt": 1,
 } as const;
@@ -92,6 +94,8 @@ async function toPublicDTOs(docs: PublicDoc[]): Promise<PublicPostDTO[]> {
         return tag ? [{ name: tag.name, slug: tag.slug }] : [];
       }),
       featuredImage: cover ? { id: cover.id, alt: cover.alt, width: cover.width, height: cover.height } : null,
+      series: { title: live.series?.title ?? "", part: live.series?.part ?? null },
+      contentWarnings: [...(live.contentWarnings ?? [])],
       publishedAt: live.publishedAt.toISOString(),
       updatedAt: live.updatedAt.toISOString(),
     };

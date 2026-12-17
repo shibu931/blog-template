@@ -3,6 +3,7 @@ export {
   runImport,
   retryImport,
   createDraftFromImport,
+  setImportRights,
   compareImportWithDraft,
   type ImportComparison,
   getImport,

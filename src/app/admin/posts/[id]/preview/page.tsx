@@ -11,7 +11,7 @@ import type { Actor } from "@/modules/rbac";
 import { getTagsByIds } from "@/modules/tags";
 import { fontClass, themeCssVars } from "@/modules/themes/shared";
 import { isAppError } from "@/server/errors";
-import { ArticleFeaturedImage, ArticleHeader, ArticleTags } from "@/site/components/article-parts";
+import { ArticleFeaturedImage, ArticleHeader, ArticleTags, ArticleWarnings } from "@/site/components/article-parts";
 import { getSiteTheme } from "@/site/components/site-frame";
 import { requireAdminPage } from "../../../_lib/guard";
 
@@ -88,7 +88,9 @@ export default async function PostPreviewPage({ params }: PageProps<"/admin/post
               author={post.author ? { name: post.author.displayName, slug: author?.slug ?? null } : null}
               publishedAt={post.live?.publishedAt ?? null}
               readingTimeMin={post.derived.readingTimeMin}
+              series={post.series}
             />
+            <ArticleWarnings warnings={post.contentWarnings} />
             <ArticleFeaturedImage
               image={image ? { id: image.id, alt: image.alt, width: image.width, height: image.height } : null}
             />

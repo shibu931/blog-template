@@ -38,6 +38,43 @@ export const SOURCE_TYPES = ["original", "syndicated", "guest", "imported"] as c
 export type SourceType = (typeof SOURCE_TYPES)[number];
 
 export const MAX_TAGS = 20;
+
+/** Reader advisories shown above a post. A fixed list, so they read the same everywhere. */
+export const CONTENT_WARNINGS = [
+  "sexual_content",
+  "strong_language",
+  "violence",
+  "non_consent",
+  "abuse",
+  "substance_use",
+  "self_harm",
+  "death",
+] as const;
+export type ContentWarning = (typeof CONTENT_WARNINGS)[number];
+export const CONTENT_WARNING_LABELS: Record<ContentWarning, string> = {
+  sexual_content: "Explicit sexual content",
+  strong_language: "Strong language",
+  violence: "Violence",
+  non_consent: "Non-consent",
+  abuse: "Abuse",
+  substance_use: "Drug or alcohol use",
+  self_harm: "Self-harm or suicide",
+  death: "Death or grief",
+};
+
+/** Part of a multi-part story. Both empty = not part of a series. */
+export const postSeriesSchema = z.object({
+  title: z.string().trim().max(160, "At most 160 characters.").default(""),
+  part: z
+    .number()
+    .int("Use a whole number.")
+    .min(1, "Parts start at 1.")
+    .max(999, "At most 999.")
+    .nullable()
+    .default(null),
+});
+export type PostSeries = z.infer<typeof postSeriesSchema>;
+export const EMPTY_SERIES: PostSeries = { title: "", part: null };
 export const MAX_BODY_CHARS = 200_000;
 
 const objectId = z.string().regex(/^[a-f0-9]{24}$/, "Invalid id.");
@@ -92,6 +129,12 @@ export const postFieldsSchema = z.object({
   featuredMediaId: objectId.nullable().default(null),
   seo: postSeoSchema.default({ title: "", description: "", canonicalUrl: "", focusKeyword: "", noindex: false }),
   source: postSourceSchema.default({ type: "original", url: "", attribution: "" }),
+  series: postSeriesSchema.default(EMPTY_SERIES),
+  contentWarnings: z
+    .array(z.enum(CONTENT_WARNINGS))
+    .max(CONTENT_WARNINGS.length)
+    .default([])
+    .transform((v) => CONTENT_WARNINGS.filter((w) => v.includes(w))),
 });
 export type PostFieldsInput = z.input<typeof postFieldsSchema>;
 

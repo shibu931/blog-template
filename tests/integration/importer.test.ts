@@ -15,12 +15,13 @@ import {
   retryImport,
   runImport,
   saveSource,
+  setImportRights,
   setAdapterFactoryForTests,
   suggestCategory,
 } from "@/modules/importer";
 import type { RetrievalOutcome } from "@/modules/importer/adapters/types";
 import { analyzePost } from "@/modules/moderation";
-import { createPost, getPostForEditor, Posts, updatePost } from "@/modules/posts";
+import { applyTransition, createPost, getPostForEditor, getPublicPostBySlug, Posts, updatePost } from "@/modules/posts";
 import { createTag, Tags } from "@/modules/tags";
 import type { Actor } from "@/modules/rbac";
 import { invalidateSettingsCache } from "@/modules/settings";
@@ -79,6 +80,9 @@ describe("story importer", () => {
         code: "FORBIDDEN",
       });
       await expect(compareImportWithDraft(actor, "0".repeat(24))).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(
+        setImportRights(actor, { id: "0".repeat(24), status: "licensed", holder: "x", reference: "y" }),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
     }
     expect(calls).toEqual([]); // nothing was fetched for anyone unauthorized
   });
@@ -322,5 +326,77 @@ describe("story importer", () => {
     expect(diff?.parts.filter((p) => p.kind === "added").map((p) => p.value.trim())).toEqual(["never"]);
     // The raw extraction itself is untouched.
     expect((await getRawExtraction(superAdmin, res.id))?.text).toContain("The rain had not stopped");
+  });
+
+  it("blocks publishing an imported draft until its rights are verified", async () => {
+    await ensureAuthorForUser(superAdmin.userId);
+    const res = await runImport(superAdmin, { url: SNAP });
+    const { postId } = await createDraftFromImport(superAdmin, {
+      id: res.id,
+      title: "The Lake House",
+      series: { title: res.metadata?.seriesTitle ?? "", part: res.metadata?.partNumber ?? null },
+    });
+    const view = await getPostForEditor(superAdmin, postId);
+    expect(view.provenance).toEqual({ importId: res.id, rightsStatus: "unverified", publishable: false });
+    expect(view.series).toEqual({ title: "The Lake House", part: 1 });
+
+    const blocked = { code: "UNPROCESSABLE" };
+    await expect(applyTransition(superAdmin, { id: postId, action: "publish" })).rejects.toMatchObject(blocked);
+    await expect(
+      applyTransition(superAdmin, { id: postId, action: "schedule", scheduledAt: new Date(Date.now() + 3_600_000) }),
+    ).rejects.toMatchObject(blocked);
+
+    // A verified status needs its evidence on record.
+    await expect(
+      setImportRights(superAdmin, { id: res.id, status: "permission_verified", holder: "Velvet Rose" }),
+    ).rejects.toMatchObject({ code: "VALIDATION", fieldErrors: { reference: expect.any(Array) } });
+    const verified = await setImportRights(superAdmin, {
+      id: res.id,
+      status: "permission_verified",
+      holder: "Velvet Rose",
+      reference: "Email from the author, 3 March 2026",
+      scope: "All parts, text only",
+    });
+    expect(verified.item.rights).toMatchObject({ status: "permission_verified", verifiedBy: superAdmin.userId });
+    expect(verified.item.rights.verifiedAt).not.toBeNull();
+    expect((await getPostForEditor(superAdmin, postId)).provenance?.publishable).toBe(true);
+
+    await applyTransition(superAdmin, { id: postId, action: "publish" });
+    expect((await getPublicPostBySlug("the-lake-house")).kind).toBe("post");
+
+    // A later dispute blocks republishing but leaves the public copy for the Super Admin to decide.
+    const disputed = await setImportRights(superAdmin, {
+      id: res.id,
+      status: "disputed",
+      holder: "Velvet Rose",
+      reference: "Email from the author, 3 March 2026",
+      notes: "A reader claims the author is someone else.",
+    });
+    expect(disputed).toMatchObject({ livePublic: true, unscheduled: false });
+    expect(disputed.item.rights.verifiedBy).toBeNull();
+    expect((await getPublicPostBySlug("the-lake-house")).kind).toBe("post");
+    const audits = await AuditLogs().find({ action: "importer.rights", targetId: res.id }).sort({ _id: 1 }).lean();
+    expect(audits).toHaveLength(2);
+    expect(audits[1]?.changes).toMatchObject({ status: ["permission_verified", "disputed"] });
+  });
+
+  it("takes a scheduled imported post off the schedule when its rights are withdrawn", async () => {
+    await ensureAuthorForUser(superAdmin.userId);
+    const res = await runImport(superAdmin, { url: SNAP });
+    const { postId } = await createDraftFromImport(superAdmin, { id: res.id, title: "The Lake House" });
+    await setImportRights(superAdmin, { id: res.id, status: "licensed", holder: "Site owner", reference: "CC BY 4.0" });
+    await applyTransition(superAdmin, {
+      id: postId,
+      action: "schedule",
+      scheduledAt: new Date(Date.now() + 3_600_000),
+    });
+    expect((await getPostForEditor(superAdmin, postId)).status).toBe("scheduled");
+
+    const out = await setImportRights(superAdmin, { id: res.id, status: "rejected", notes: "Licence withdrawn." });
+    expect(out.unscheduled).toBe(true);
+    const after = await getPostForEditor(superAdmin, postId);
+    expect(after.status).not.toBe("scheduled");
+    expect(after.live).toBeNull();
+    expect(await AuditLogs().countDocuments({ action: "post.unscheduled", targetId: postId })).toBe(1);
   });
 });

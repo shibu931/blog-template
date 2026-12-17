@@ -1,6 +1,14 @@
 /** Client-safe exports of the posts module: schemas, workflow rules and DTO types. */
 import type { PostDocument } from "@/editor/document";
-import type { PostSeo, PostStatus, PostVisibility, SourceType, WorkflowAction } from "./schemas";
+import type {
+  ContentWarning,
+  PostSeo,
+  PostSeries,
+  PostStatus,
+  PostVisibility,
+  SourceType,
+  WorkflowAction,
+} from "./schemas";
 import type { WorkflowSettings } from "./workflow";
 
 export * from "./schemas";
@@ -53,6 +61,10 @@ export interface PostEditorDTO {
   featuredMediaId: string | null;
   seo: PostSeo;
   source: { type: SourceType; url: string; attribution: string };
+  series: PostSeries;
+  contentWarnings: ContentWarning[];
+  /** Drafted by the Story Importer: the import, and whether its rights allow publishing. */
+  provenance: { importId: string; rightsStatus: string; publishable: boolean } | null;
   derived: {
     wordCount: number;
     charCount: number;
@@ -120,6 +132,8 @@ export interface PublicPostDTO {
   tags: { name: string; slug: string }[];
   /** Cover image (library image), when the post has one. */
   featuredImage: { id: string; alt: string; width: number; height: number } | null;
+  series: PostSeries;
+  contentWarnings: ContentWarning[];
   publishedAt: string;
   updatedAt: string;
 }

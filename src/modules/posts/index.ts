@@ -15,6 +15,8 @@ export {
   recountTaxonomy,
   getWorkflowSettings,
   contentPath,
+  updateImportProvenance,
+  IMPORT_RIGHTS_BLOCK_MESSAGE,
   type SaveResult,
   type TransitionResult,
 } from "./service";

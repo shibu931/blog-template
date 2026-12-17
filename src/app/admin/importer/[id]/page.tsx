@@ -9,6 +9,7 @@ import { listAuditLogs } from "@/modules/audit";
 import { flattenTree, getCategoryTree } from "@/modules/categories";
 import { defaultAttribution, getImport, getRawExtraction, suggestCategory } from "@/modules/importer";
 import { CreateDraftDialog } from "@/modules/importer/components/create-draft-dialog";
+import { RightsPanel } from "@/modules/importer/components/rights-panel";
 import { ImportResult } from "@/modules/importer/components/import-result";
 import { ImporterTabs } from "@/modules/importer/components/importer-tabs";
 import { RetryButton } from "@/modules/importer/components/retry-button";
@@ -39,6 +40,7 @@ export default async function ImportDetailPage({ params }: PageProps<"/admin/imp
   const sourceCategory = [meta?.category, meta?.subcategory].filter(Boolean).join(" › ") || null;
   const names = await getDisplayNames([
     item.importedBy,
+    ...(item.rights.verifiedBy ? [item.rights.verifiedBy] : []),
     ...(audit?.items.flatMap((a) => (a.actorUserId ? [a.actorUserId] : [])) ?? []),
   ]);
   const paragraphs = raw?.text.split("\n\n") ?? [];
@@ -73,6 +75,7 @@ export default async function ImportDetailPage({ params }: PageProps<"/admin/imp
                   categoryId: suggestCategory(meta, categories)?.id ?? null,
                   sourceCategory,
                   tags: meta?.tags ?? [],
+                  series: { title: meta?.seriesTitle ?? "", part: meta?.partNumber ?? null },
                   attribution: defaultAttribution(item),
                 }}
               />
@@ -82,6 +85,10 @@ export default async function ImportDetailPage({ params }: PageProps<"/admin/imp
       />
       <ImporterTabs current="/admin/importer/history" />
       <ImportResult item={item} />
+      <RightsPanel
+        item={item}
+        verifiedByName={item.rights.verifiedBy ? (names.get(item.rights.verifiedBy) ?? null) : null}
+      />
 
       <Card>
         <CardHeader>

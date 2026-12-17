@@ -112,20 +112,26 @@ test("the Super Admin turns an import into a draft, previews it and compares it 
 
   await page.getByRole("button", { name: "Create draft" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByLabel("Title")).toHaveValue("The Lake House - Part 1");
+  await expect(dialog.getByLabel("Title", { exact: true })).toHaveValue("The Lake House - Part 1");
   await expect(dialog.getByLabel("Tags")).toHaveValue("romance, second chances");
+  await expect(dialog.getByLabel("Series title")).toHaveValue("The Lake House");
+  await expect(dialog.getByLabel("Part")).toHaveValue("1");
   await expect(dialog.getByLabel("Attribution")).toHaveValue(
     /^Originally published by Velvet Rose on velvetnights\.example/,
   );
-  await dialog.getByLabel("Title").fill("");
+  await dialog.getByLabel("Title", { exact: true }).fill("");
   await dialog.getByRole("button", { name: "Create draft" }).click();
   await expect(dialog.getByText("Enter a title.")).toBeVisible();
-  await dialog.getByLabel("Title").fill("The Lake House");
+  await dialog.getByLabel("Title", { exact: true }).fill("The Lake House");
   await dialog.getByRole("button", { name: "Create draft" }).click();
 
   // A draft in the normal editor, never published.
   await expect(page).toHaveURL(/\/admin\/posts\/[a-f0-9]{24}$/);
   await expect(page.getByRole("heading", { name: "The Lake House", level: 1 })).toBeVisible();
+  await expect(page.getByText("Imported story: publishing blocked")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Series title" })).toHaveValue("The Lake House");
+  await expect(page.getByRole("spinbutton", { name: "Part number" })).toHaveValue("1");
+  const editorUrl = page.url();
 
   // Site preview: the public article template, not public itself.
   await page.getByRole("link", { name: "Site preview" }).click();
@@ -136,10 +142,29 @@ test("the Super Admin turns an import into a draft, previews it and compares it 
   await expect(article.getByText("Not published")).toBeVisible();
   await expect(article.getByText(/The rain had not stopped/)).toBeVisible();
   await expect(article.getByRole("link", { name: "second chances" })).toBeVisible();
+  await expect(article.getByText("Part 1 of The Lake House")).toBeVisible();
 
   // The import now links its draft, and the comparison shows no edits yet.
   await page.goto(importUrl);
   await expect(page.getByRole("button", { name: "Create draft" })).toHaveCount(0);
   await page.getByRole("link", { name: "Compare" }).click();
   await expect(page.getByText("The draft text is unchanged from the extraction.")).toBeVisible();
+
+  // Rights: a verified status needs its evidence; then the draft may be published.
+  await page.goto(importUrl);
+  await expect(page.getByText("Publishing the draft from this import is blocked")).toBeVisible();
+  await page.getByLabel("Rights status").click();
+  await page.getByRole("option", { name: "Permission verified" }).click();
+  await page.getByLabel(/^Rights holder/).fill("Velvet Rose");
+  await page.getByLabel(/^Evidence reference/).fill("");
+  await page.getByRole("button", { name: "Save rights" }).click();
+  await expect(page.getByText("Say where the permission, licence or verification is recorded.")).toBeVisible();
+  await page.getByLabel(/^Evidence reference/).fill("Email from the author, 3 March 2026");
+  await page.getByRole("button", { name: "Save rights" }).click();
+  await expect(page.getByText("The draft from this import may be published.")).toBeVisible();
+  await expect(page.getByText(/Verified by .* on /)).toBeVisible();
+
+  await page.goto(editorUrl);
+  await expect(page.getByRole("heading", { name: "The Lake House", level: 1 })).toBeVisible();
+  await expect(page.getByText("Imported story: publishing blocked")).toHaveCount(0);
 });
