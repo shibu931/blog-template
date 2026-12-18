@@ -164,6 +164,28 @@ describe("theme service", () => {
     expect((await getDraftTheme(admin)).colors.dark.headerBg).toBe("#101820");
   });
 
+  it("stores dropdown menus, the header button and the announcement, and presets keep them", async () => {
+    const admin = await writer("admin");
+    const config = presetConfig("tech-blog");
+    config.navigation = [
+      { label: "Stories", href: "/content", children: [] },
+      { label: "About", href: "", children: [{ label: "Team", href: "/team" }] },
+    ];
+    config.header.cta = { enabled: true, label: "Subscribe", href: "/subscribe" };
+    config.header.announcement = { enabled: true, text: "New series", linkLabel: "", href: "", dismissible: true };
+    await saveThemeDraft(admin, config);
+    await applyThemePreset(admin, { preset: "personal" });
+    const draft = await getDraftTheme(admin);
+    expect(draft.preset).toBe("personal");
+    expect(draft.navigation).toEqual(config.navigation);
+    expect(draft.header).toMatchObject({ variant: "minimal", cta: config.header.cta });
+    expect(draft.header.announcement.text).toBe("New series");
+
+    const broken = structuredClone(config);
+    broken.navigation[1]!.children = [];
+    await expect(saveThemeDraft(admin, broken)).rejects.toThrow(/sub-links for a dropdown/);
+  });
+
   it("falls back to the default when stored data is invalid", async () => {
     await Themes().create({ key: "site", published: { preset: "nope" }, version: 1 });
     expect((await getPublishedTheme()).preset).toBe("minimal-editorial");

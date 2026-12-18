@@ -61,6 +61,21 @@ export const RADII = ["none", "sm", "md", "lg", "xl"] as const;
 export const CONTENT_WIDTHS = ["narrow", "normal", "wide"] as const;
 export const COLOR_MODES = ["light", "dark"] as const;
 export const HEADER_VARIANTS = ["classic", "centered", "minimal"] as const;
+export const HEADER_VARIANT_LABELS: Record<(typeof HEADER_VARIANTS)[number], string> = {
+  classic: "Logo left, menu beside it",
+  centered: "Logo centered, menu below",
+  minimal: "Compact",
+};
+export const MENU_ALIGNS = ["left", "center", "right"] as const;
+/** How the menu behaves on small screens. `inline` (links wrap under the logo) is what themes did before. */
+export const MOBILE_MENUS = ["inline", "dropdown", "drawer"] as const;
+export const MOBILE_MENU_LABELS: Record<(typeof MOBILE_MENUS)[number], string> = {
+  inline: "Links wrap under the logo",
+  dropdown: "Menu button, list below the header",
+  drawer: "Menu button, panel from the side",
+};
+export const MAX_MENU_ITEMS = 8;
+export const MAX_SUBMENU_ITEMS = 8;
 export const CARD_VARIANTS = ["classic", "horizontal", "compact", "text"] as const;
 export const SECTION_TYPES = ["hero", "latest", "category-feed", "popular-categories", "featured-authors"] as const;
 
@@ -204,7 +219,55 @@ const logoSchema = z
   .default(null);
 export type ThemeLogo = NonNullable<z.infer<typeof logoSchema>>;
 
-const navItem = z.object({ label: z.string().trim().min(1, "Enter a label.").max(30), href: linkTarget });
+const linkLabel = z.string().trim().min(1, "Enter a label.").max(30);
+const navItem = z.object({ label: linkLabel, href: linkTarget });
+/** A link field that may be left empty. */
+const optionalLink = z.union([z.literal(""), linkTarget]).default("");
+
+/**
+ * A top-level menu entry: a link, a dropdown of sub-links, or both (the label links somewhere
+ * and a separate button opens the sub-links). One level deep only.
+ */
+const menuItem = z
+  .object({
+    label: linkLabel,
+    href: optionalLink,
+    children: z.array(navItem).max(MAX_SUBMENU_ITEMS).default([]),
+  })
+  .superRefine((item, ctx) => {
+    if (!item.href && item.children.length === 0)
+      ctx.addIssue({ code: "custom", path: ["href"], message: "Add a link, or sub-links for a dropdown." });
+  });
+export type MenuItem = z.infer<typeof menuItem>;
+
+/** An optional header button, e.g. "Subscribe". */
+const ctaSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    label: z.string().trim().max(30).default(""),
+    href: optionalLink,
+  })
+  .superRefine((cta, ctx) => {
+    if (!cta.enabled) return;
+    if (!cta.label) ctx.addIssue({ code: "custom", path: ["label"], message: "Enter the button text." });
+    if (!cta.href) ctx.addIssue({ code: "custom", path: ["href"], message: "Enter where the button goes." });
+  });
+
+/** A one-line notice above the header. Readers may close it; changing the text shows it again. */
+const announcementSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    text: z.string().trim().max(160).default(""),
+    linkLabel: z.string().trim().max(30).default(""),
+    href: optionalLink,
+    dismissible: z.boolean().default(true),
+  })
+  .superRefine((a, ctx) => {
+    if (!a.enabled) return;
+    if (!a.text) ctx.addIssue({ code: "custom", path: ["text"], message: "Enter the announcement." });
+    if (a.linkLabel && !a.href)
+      ctx.addIssue({ code: "custom", path: ["href"], message: "Enter where the link goes, or clear the link text." });
+  });
 
 export const homeSectionSchema = z.object({
   id: z.string().regex(/^[a-z0-9-]{1,30}$/),
@@ -254,8 +317,13 @@ export const themeConfigSchema = z
       variant: z.enum(HEADER_VARIANTS),
       sticky: z.boolean(),
       showSearch: z.boolean(),
+      /** Where the menu sits in the classic layout (older themes had it between logo and search). */
+      menuAlign: z.enum(MENU_ALIGNS).default("center"),
+      mobileMenu: z.enum(MOBILE_MENUS).default("inline"),
+      cta: ctaSchema.prefault({}),
+      announcement: announcementSchema.prefault({}),
     }),
-    navigation: z.array(navItem).max(8),
+    navigation: z.array(menuItem).max(MAX_MENU_ITEMS),
     homepage: z.object({ sections: z.array(homeSectionSchema).max(10) }),
     listing: z.object({ cardVariant: z.enum(CARD_VARIANTS), perPage: z.number().int().min(6).max(24) }),
     article: z.object({

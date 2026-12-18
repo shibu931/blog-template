@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { announcementKey } from "@/modules/themes/announcement";
 import { contrastRatio } from "@/modules/themes/color";
 import { fontClass, themeCssVars, themeFrameProps, readableOn } from "@/modules/themes/css";
 import { DEFAULT_PRESET, PRESETS, presetConfig } from "@/modules/themes/presets";
@@ -21,7 +22,8 @@ describe("theme presets", () => {
   });
 
   it("keeps the site identity when applied, and never shares state between copies", () => {
-    const applied = presetConfig("tech-blog", { name: "My site", description: "Hello" });
+    const current = { ...presetConfig("docs"), site: { name: "My site", description: "Hello" } };
+    const applied = presetConfig("tech-blog", current);
     expect(applied.site).toEqual({ name: "My site", description: "Hello" });
     applied.header.sticky = !applied.header.sticky;
     expect(PRESETS["tech-blog"].header.sticky).not.toBe(applied.header.sticky);
@@ -61,7 +63,7 @@ describe("theme validation", () => {
   });
 
   it("accepts same-site paths and http(s) links only", () => {
-    const ok = (href: string) => parse((c) => (c.navigation = [{ label: "x", href }])).success;
+    const ok = (href: string) => parse((c) => (c.navigation = [{ label: "x", href, children: [] }])).success;
     expect(ok("/about")).toBe(true);
     expect(ok("https://example.com/a")).toBe(true);
     for (const bad of [
@@ -78,9 +80,9 @@ describe("theme validation", () => {
 
   it("rejects unknown enum values, oversize lists and stray keys are dropped", () => {
     expect(parse((c) => ((c.header as { variant: string }).variant = "sidebar")).success).toBe(false);
-    expect(parse((c) => (c.navigation = Array.from({ length: 9 }, () => ({ label: "x", href: "/" })))).success).toBe(
-      false,
-    );
+    expect(
+      parse((c) => (c.navigation = Array.from({ length: 9 }, () => ({ label: "x", href: "/", children: [] })))).success,
+    ).toBe(false);
     const withExtra = themeConfigSchema.parse({ ...valid, css: "body{display:none}" });
     expect("css" in withExtra).toBe(false);
   });
@@ -189,7 +191,84 @@ describe("theme design options (D1)", () => {
     const css = readFileSync("src/app/globals.css", "utf8");
     for (const family of FONT_FAMILIES) expect(css).toContain(`.${fontClass(family)} {`);
     const branding = { ...PRESETS.docs.branding, logo: { mediaId: "a".repeat(24), width: 300, height: 100 } };
-    expect(presetConfig("midnight", undefined, branding).branding.logo?.width).toBe(300);
+    expect(presetConfig("midnight", { ...PRESETS.docs, branding }).branding.logo?.width).toBe(300);
     expect(PRESETS.midnight.branding.logo).toBeNull();
+  });
+});
+
+describe("theme header and navigation (D2)", () => {
+  const valid = presetConfig("tech-blog");
+  const parse = (patch: (c: ReturnType<typeof presetConfig>) => void) => {
+    const c = structuredClone(valid);
+    patch(c);
+    return themeConfigSchema.safeParse(c);
+  };
+  const paths = (r: ReturnType<typeof parse>) => (r.success ? [] : r.error.issues.map((i) => i.path.join(".")));
+
+  it("reads themes saved before D2 with the old header and menu", () => {
+    const legacy = structuredClone(valid) as Record<string, unknown> & { header: Record<string, unknown> };
+    legacy.header = { variant: "classic", sticky: true, showSearch: true };
+    legacy.navigation = [{ label: "All posts", href: "/content" }];
+    const parsed = themeConfigSchema.parse(legacy);
+    expect(parsed.navigation).toEqual([{ label: "All posts", href: "/content", children: [] }]);
+    expect(parsed.header).toMatchObject({ menuAlign: "center", mobileMenu: "inline" });
+    expect(parsed.header.cta.enabled).toBe(false);
+    expect(parsed.header.announcement).toMatchObject({ enabled: false, dismissible: true });
+  });
+
+  it("allows dropdown-only entries, but not empty ones, and checks sub-links like links", () => {
+    const sub = [{ label: "Team", href: "/team" }];
+    expect(parse((c) => (c.navigation = [{ label: "About", href: "", children: sub }])).success).toBe(true);
+    expect(paths(parse((c) => (c.navigation = [{ label: "About", href: "", children: [] }])))).toEqual([
+      "navigation.0.href",
+    ]);
+    const bad = parse(
+      (c) =>
+        (c.navigation = [{ label: "About", href: "/about", children: [{ label: "x", href: "javascript:alert(1)" }] }]),
+    );
+    expect(paths(bad)).toEqual(["navigation.0.children.0.href"]);
+    const many = Array.from({ length: 9 }, (_, i) => ({ label: `L${i}`, href: `/l${i}` }));
+    expect(parse((c) => (c.navigation = [{ label: "More", href: "", children: many }])).success).toBe(false);
+  });
+
+  it("requires text and a link for an enabled button, and only then", () => {
+    expect(paths(parse((c) => (c.header.cta = { enabled: true, label: "", href: "" })))).toEqual([
+      "header.cta.label",
+      "header.cta.href",
+    ]);
+    expect(parse((c) => (c.header.cta = { enabled: false, label: "", href: "" })).success).toBe(true);
+    expect(parse((c) => (c.header.cta = { enabled: true, label: "Join", href: "//evil.com" })).success).toBe(false);
+    expect(parse((c) => (c.header.cta = { enabled: true, label: "Join", href: "/join" })).success).toBe(true);
+  });
+
+  it("validates the announcement, and its key changes with the wording only", () => {
+    const a = { enabled: true, text: "", linkLabel: "", href: "", dismissible: true } as const;
+    expect(paths(parse((c) => (c.header.announcement = { ...a })))).toEqual(["header.announcement.text"]);
+    expect(paths(parse((c) => (c.header.announcement = { ...a, text: "Hi", linkLabel: "More" })))).toEqual([
+      "header.announcement.href",
+    ]);
+    expect(parse((c) => (c.header.announcement = { ...a, text: "x".repeat(161) })).success).toBe(false);
+    const one = { ...a, text: "Big news" };
+    expect(announcementKey(one)).toBe(announcementKey({ ...one, dismissible: false }));
+    expect(announcementKey(one)).not.toBe(announcementKey({ ...one, text: "Bigger news" }));
+    expect(announcementKey(one)).not.toBe(announcementKey({ ...one, href: "/news" }));
+    expect(announcementKey(one)).toMatch(/^[a-z0-9]+$/);
+  });
+
+  it("presets change the look but keep the menu, button, announcement and footer", () => {
+    const current = structuredClone(valid);
+    current.navigation = [{ label: "About", href: "", children: [{ label: "Team", href: "/team" }] }];
+    current.header.cta = { enabled: true, label: "Join", href: "/join" };
+    current.header.announcement = { enabled: true, text: "Hi", linkLabel: "", href: "", dismissible: true };
+    current.footer = { text: "Made with care", links: [{ label: "Privacy", href: "/privacy" }] };
+    const applied = presetConfig("midnight", current);
+    expect(applied.navigation).toEqual(current.navigation);
+    expect(applied.header.cta).toEqual(current.header.cta);
+    expect(applied.header.announcement).toEqual(current.header.announcement);
+    expect(applied.footer).toEqual(current.footer);
+    expect(applied.header.variant).toBe(PRESETS.midnight.header.variant);
+    expect(applied.header.mobileMenu).toBe(PRESETS.midnight.header.mobileMenu);
+    applied.navigation[0]!.children[0]!.label = "Changed";
+    expect(current.navigation[0]!.children[0]!.label).toBe("Team");
   });
 });

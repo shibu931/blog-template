@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Controller, useFieldArray, type Control, type FieldPath } from "react-hook-form";
+import { Controller, useFieldArray, useWatch, type Control, type FieldPath } from "react-hook-form";
 import { toast } from "sonner";
 import { FormError } from "@/components/shared/forms/form-error";
 import { TextField } from "@/components/shared/forms/text-field";
@@ -16,6 +16,7 @@ import { Switch } from "@/components/ui/switch";
 import { formatDateTime } from "@/lib/format";
 import { applyThemePresetAction, publishThemeAction, rollbackThemeAction, saveThemeDraftAction } from "../actions";
 import { ColorsEditor, LogoField } from "./branding-fields";
+import { MenuEditor } from "./menu-fields";
 import {
   BUTTON_STYLES,
   CARD_STYLES,
@@ -24,7 +25,11 @@ import {
   CONTENT_WIDTHS,
   FONT_FAMILIES,
   FONT_LABELS,
+  HEADER_VARIANT_LABELS,
   HEADER_VARIANTS,
+  MENU_ALIGNS,
+  MOBILE_MENU_LABELS,
+  MOBILE_MENUS,
   LOGO_SIZE_PX,
   LOGO_SIZES,
   PRESET_LABELS,
@@ -130,7 +135,10 @@ export function ThemeEditor({
       router.refresh();
     },
   });
-  const nav = useFieldArray({ control: form.control, name: "navigation" });
+  const [variant, ctaOn, announcementOn] = useWatch({
+    control: form.control,
+    name: ["header.variant", "header.cta.enabled", "header.announcement.enabled"],
+  });
   const footerLinks = useFieldArray({ control: form.control, name: "footer.links" });
   const sections = useFieldArray({ control: form.control, name: "homepage.sections" });
   const dirty = form.formState.isDirty;
@@ -330,7 +338,21 @@ export function ThemeEditor({
                 control={form.control}
                 name="header.variant"
                 label="Header layout"
-                options={opts(HEADER_VARIANTS)}
+                options={opts(HEADER_VARIANTS, HEADER_VARIANT_LABELS)}
+              />
+              {variant === "classic" && (
+                <SelectField
+                  control={form.control}
+                  name="header.menuAlign"
+                  label="Menu position"
+                  options={opts(MENU_ALIGNS)}
+                />
+              )}
+              <SelectField
+                control={form.control}
+                name="header.mobileMenu"
+                label="Menu on small screens"
+                options={opts(MOBILE_MENUS, MOBILE_MENU_LABELS)}
               />
               <SwitchField
                 control={form.control}
@@ -339,7 +361,58 @@ export function ThemeEditor({
               />
               <SwitchField control={form.control} name="header.showSearch" label="Show search" />
             </FieldGroup>
-            <LinkRows title="Menu links" rows={nav} control={form.control} base="navigation" />
+            <MenuEditor control={form.control} />
+            <FieldGroup>
+              <SwitchField control={form.control} name="header.cta.enabled" label="Show a button in the header" />
+              {ctaOn && (
+                <div className="grid gap-2 sm:grid-cols-[1fr_1.5fr]">
+                  <TextField control={form.control} name="header.cta.label" label="Button text" maxLength={30} />
+                  <TextField
+                    control={form.control}
+                    name="header.cta.href"
+                    label="Button link"
+                    placeholder="/subscribe or https://…"
+                  />
+                </div>
+              )}
+            </FieldGroup>
+            <FieldGroup>
+              <SwitchField
+                control={form.control}
+                name="header.announcement.enabled"
+                label="Show an announcement above the header"
+              />
+              {announcementOn && (
+                <>
+                  <TextField
+                    control={form.control}
+                    name="header.announcement.text"
+                    label="Announcement"
+                    maxLength={160}
+                  />
+                  <div className="grid gap-2 sm:grid-cols-[1fr_1.5fr]">
+                    <TextField
+                      control={form.control}
+                      name="header.announcement.linkLabel"
+                      label="Link text (optional)"
+                      maxLength={30}
+                      placeholder="Learn more"
+                    />
+                    <TextField
+                      control={form.control}
+                      name="header.announcement.href"
+                      label="Link (optional)"
+                      placeholder="/news or https://…"
+                    />
+                  </div>
+                  <SwitchField
+                    control={form.control}
+                    name="header.announcement.dismissible"
+                    label="Readers can close it (it returns when you change the wording)"
+                  />
+                </>
+              )}
+            </FieldGroup>
           </CardContent>
         </Card>
 
@@ -552,11 +625,9 @@ function LinkRows({
   base,
 }: {
   title: string;
-  rows:
-    | ReturnType<typeof useFieldArray<ThemeConfigInput, "navigation">>
-    | ReturnType<typeof useFieldArray<ThemeConfigInput, "footer.links">>;
+  rows: ReturnType<typeof useFieldArray<ThemeConfigInput, "footer.links">>;
   control: Control<ThemeConfigInput>;
-  base: "navigation" | "footer.links";
+  base: "footer.links";
 }) {
   return (
     <fieldset className="flex flex-col gap-3">
@@ -593,7 +664,7 @@ function LinkRows({
           size="sm"
           variant="outline"
           disabled={rows.fields.length >= 8}
-          onClick={() => (rows.append as (v: { label: string; href: string }) => void)({ label: "", href: "/" })}
+          onClick={() => rows.append({ label: "", href: "/" })}
         >
           Add link
         </Button>

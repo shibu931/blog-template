@@ -493,11 +493,78 @@
   .site-frame .article-body a {
     color: var(--site-link, inherit);
   }
-  .site-frame [data-slot="button"] {
-    border-radius: var(--site-button-radius, var(--radius));
-  }
   .site-frame .site-chip:hover {
     border-color: var(--site-accent2, var(--primary));
+  }
+
+  /* Header menu: current page underlined in the accent, dropdowns and small-screen panels in header colours. */
+  .site-frame .site-menu-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 6px;
+  }
+  .site-frame .site-menu-link[aria-current="page"] {
+    text-decoration: underline;
+    text-decoration-color: var(--site-accent2, var(--primary));
+    text-decoration-thickness: 2px;
+    text-underline-offset: 6px;
+  }
+  .site-frame .site-menu-toggle:focus-visible,
+  .site-frame .site-menu-button:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .site-frame .site-submenu {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    left: -0.75rem;
+    z-index: 40;
+    min-width: 12rem;
+    padding: 0.375rem;
+    border: 1px solid color-mix(in oklab, currentColor 15%, transparent);
+    border-radius: var(--radius);
+    background: var(--site-header-bg, var(--background));
+    color: var(--site-header-fg, var(--foreground));
+    box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.35);
+  }
+  .site-frame .site-submenu-link {
+    display: block;
+    padding: 0.5rem 0.75rem;
+    border-radius: calc(var(--radius) - 2px);
+    white-space: nowrap;
+  }
+  .site-frame .site-submenu-link:hover,
+  .site-frame .site-submenu-link[aria-current="page"] {
+    background: color-mix(in oklab, currentColor 10%, transparent);
+  }
+  .site-frame .site-menu-button {
+    border: 1px solid color-mix(in oklab, currentColor 25%, transparent);
+  }
+  .site-frame .site-mobile-panel {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    border-bottom: 1px solid var(--border);
+    background: var(--site-header-bg, var(--background));
+    color: var(--site-header-fg, var(--foreground));
+    box-shadow: 0 16px 32px -16px rgb(0 0 0 / 0.35);
+  }
+  .site-frame .site-drawer {
+    margin: 0 0 0 auto;
+    width: min(20rem, 85vw);
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    background: var(--site-header-bg, var(--background));
+    color: var(--site-header-fg, var(--foreground));
+    box-shadow: -16px 0 32px -16px rgb(0 0 0 / 0.4);
+  }
+  .site-frame .site-drawer::backdrop {
+    background: rgb(0 0 0 / 0.5);
+  }
+  .site-frame .site-announcement {
+    background: var(--primary);
+    color: var(--primary-foreground);
   }
 
   /* Search field: page colours, or a tint of the header colours inside the header. */
@@ -540,4 +607,12 @@
       0 1px 2px rgb(0 0 0 / 0.06),
       0 18px 40px -16px rgb(0 0 0 / 0.38);
   }
+}
+
+/*
+ * Theme button shape. Unlayered on purpose: it must beat the `rounded-*` utility the shared
+ * Button component carries (utilities outrank every @layer components rule).
+ */
+.site-frame [data-slot="button"] {
+  border-radius: var(--site-button-radius, var(--radius));
 }

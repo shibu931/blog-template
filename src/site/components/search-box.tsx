@@ -1,14 +1,14 @@
 import { Search } from "lucide-react";
 
 /** A plain GET form: works without JavaScript and sends nothing to a third party. */
-export function SearchBox({ defaultValue = "" }: { defaultValue?: string }) {
+export function SearchBox({ defaultValue = "", id = "site-search" }: { defaultValue?: string; id?: string }) {
   return (
     <form action="/search" role="search" className="flex items-center gap-2">
-      <label htmlFor="site-search" className="sr-only">
+      <label htmlFor={id} className="sr-only">
         Search the site
       </label>
       <input
-        id="site-search"
+        id={id}
         name="q"
         type="search"
         minLength={2}

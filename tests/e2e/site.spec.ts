@@ -54,6 +54,30 @@ test("an admin publishes a post and a theme; readers browse, search and follow t
   await admin.getByLabel("Header background", { exact: true }).fill("#f5ede7");
   await expect(admin.getByText(/Not allowed: Header text color on header background/)).toBeVisible();
   await admin.getByLabel("Header background", { exact: true }).fill("#1d1426");
+
+  // Header: a two-entry menu (a link, and a dropdown-only entry), a button and an announcement.
+  // Presets keep the menu, so first clear what earlier runs left.
+  const menu = admin.getByRole("group", { name: "Menu" });
+  while ((await menu.getByRole("button", { name: "Remove menu entry 2" }).count()) > 0)
+    await menu.getByRole("button", { name: "Remove menu entry 2" }).click();
+  if ((await menu.getByRole("button", { name: "Remove menu entry 1" }).count()) === 0)
+    await menu.getByRole("button", { name: "Add menu entry" }).click();
+  while ((await menu.getByRole("button", { name: "Remove sub-link 1 of entry 1" }).count()) > 0)
+    await menu.getByRole("button", { name: "Remove sub-link 1 of entry 1" }).click();
+  await menu.getByLabel("Label", { exact: true }).nth(0).fill("Stories");
+  await menu.getByLabel("Link", { exact: true }).nth(0).fill("/content");
+  await menu.getByRole("button", { name: "Add menu entry" }).click();
+  await menu.getByLabel("Label", { exact: true }).nth(1).fill("Explore");
+  await menu.getByRole("button", { name: "Add a sub-link to entry 2" }).click();
+  await menu.getByLabel("Sub-link label").fill("Find herons");
+  await menu.getByLabel("Sub-link", { exact: true }).fill(`/search?q=${word}`);
+  await menu.getByLabel("Link", { exact: true }).nth(1).fill(""); // a dropdown-only entry
+  await admin.getByRole("switch", { name: "Show a button in the header" }).check();
+  await admin.getByLabel("Button text").fill("Subscribe");
+  await admin.getByLabel("Button link").fill("/content");
+  await admin.getByRole("switch", { name: "Show an announcement above the header" }).check();
+  await admin.getByLabel("Announcement", { exact: true }).fill(`Spring census ${stamp}`);
+  await admin.getByRole("switch", { name: /Readers can close it/ }).check();
   await admin.getByRole("button", { name: "Save draft" }).click();
   await expect(admin.getByText("Draft saved.")).toBeVisible();
   await admin.getByRole("button", { name: "Publish", exact: true }).click();
@@ -73,6 +97,40 @@ test("an admin publishes a post and a theme; readers browse, search and follow t
   await expect(frame).toHaveAttribute("style", /--site-header-bg:\s*#1d1426/);
   await expect(reader.getByRole("heading", { level: 2 }).first()).toHaveClass(/ff-playfair/);
   await expect(reader.getByRole("link", { name: title }).first()).toBeVisible();
+
+  // Header and menu: a dropdown that opens and closes, a pill-shaped button (Midnight), and an
+  // announcement that stays closed after a reload.
+  const mainNav = reader.getByRole("navigation", { name: "Main" });
+  const explore = mainNav.getByRole("button", { name: "Explore" });
+  await expect(explore).toHaveAttribute("aria-expanded", "false");
+  await explore.click();
+  await expect(mainNav.getByRole("link", { name: "Find herons" })).toBeVisible();
+  await reader.keyboard.press("Escape");
+  await expect(mainNav.getByRole("link", { name: "Find herons" })).toBeHidden();
+  await expect(explore).toBeFocused();
+  const subscribe = reader.getByRole("link", { name: "Subscribe" });
+  await expect(subscribe).toBeVisible();
+  expect(await subscribe.evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe("9999px");
+  const announcement = reader.getByRole("region", { name: "Announcement" });
+  await expect(announcement).toContainText(`Spring census ${stamp}`);
+  await announcement.getByRole("button", { name: "Close announcement" }).click();
+  await expect(announcement).toBeHidden();
+  await reader.reload();
+  await expect(reader.getByRole("link", { name: "Subscribe" })).toBeVisible();
+  await expect(reader.getByRole("region", { name: "Announcement" })).toHaveCount(0);
+
+  // Small screens fold the menu into a button; following a link closes it and marks the page.
+  await reader.setViewportSize({ width: 390, height: 800 });
+  await expect(reader.getByRole("navigation", { name: "Main" })).toBeHidden();
+  await reader.getByRole("button", { name: "Menu" }).click();
+  await reader.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Stories" }).click();
+  await expect(reader).toHaveURL(/\/content$/);
+  await expect(reader.getByRole("button", { name: "Menu" })).toHaveAttribute("aria-expanded", "false");
+  await reader.setViewportSize({ width: 1280, height: 720 });
+  await expect(reader.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Stories" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 
   await reader.goto("/content");
   await expect(reader.getByRole("heading", { name: "All posts", level: 1 })).toBeVisible();

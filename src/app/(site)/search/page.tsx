@@ -30,7 +30,7 @@ async function Results({ searchParams }: Pick<PageProps<"/search">, "searchParam
   return (
     <div className="flex flex-col gap-6">
       <h1 className={`text-3xl font-semibold tracking-tight ${fontClass(theme.tokens.headingFont)}`}>Search</h1>
-      <SearchBox defaultValue={q} />
+      <SearchBox defaultValue={q} id="search-page-q" />
       {q.length < 2 ? (
         <p className="text-muted-foreground">Type at least two characters to search.</p>
       ) : posts.length === 0 ? (

@@ -142,7 +142,7 @@ export async function applyThemePreset(actor: Actor, input: unknown): Promise<Th
   requireEdit(actor);
   const { preset } = applyPresetSchema.parse(input);
   const current = await getDraftTheme(actor);
-  const config = presetConfig(preset, current.site, current.branding);
+  const config = presetConfig(preset, current);
   await Themes().updateOne({ key: KEY }, { $set: { draft: config }, $setOnInsert: { key: KEY } }, { upsert: true });
   await recordAudit({ actor, action: "theme.preset_applied", targetType: "theme", targetId: KEY, meta: { preset } });
   return config;

@@ -8,9 +8,25 @@ const section = (
   enabled = true,
 ): HomeSection => ({ id, type, enabled, heading, limit, categoryId: null });
 
+const header = (
+  variant: ThemeConfig["header"]["variant"],
+  sticky: boolean,
+  showSearch: boolean,
+  menuAlign: ThemeConfig["header"]["menuAlign"],
+  mobileMenu: ThemeConfig["header"]["mobileMenu"] = "dropdown",
+): ThemeConfig["header"] => ({
+  variant,
+  sticky,
+  showSearch,
+  menuAlign,
+  mobileMenu,
+  cta: { enabled: false, label: "", href: "" },
+  announcement: { enabled: false, text: "", linkLabel: "", href: "", dismissible: true },
+});
+
 const base: Omit<ThemeConfig, "preset" | "tokens" | "header" | "homepage" | "listing"> = {
   site: { name: "Blog", description: "" },
-  navigation: [{ label: "All posts", href: "/content" }],
+  navigation: [{ label: "All posts", href: "/content", children: [] }],
   article: { showToc: true, showProgress: true, showShare: true, showRelated: true, showAuthorBox: true },
   footer: { text: "", links: [] },
   branding: { logo: null, logoDark: null, logoSize: "md", showName: true, favicon: true },
@@ -32,7 +48,7 @@ export const PRESETS: Record<ThemePreset, ThemeConfig> = {
       buttonStyle: "square",
       cardStyle: "flat",
     },
-    header: { variant: "centered", sticky: false, showSearch: true },
+    header: header("centered", false, true, "center"),
     homepage: { sections: [section("latest", "latest", "Latest", 10)] },
     listing: { cardVariant: "text", perPage: 12 },
   },
@@ -49,7 +65,7 @@ export const PRESETS: Record<ThemePreset, ThemeConfig> = {
       buttonStyle: "rounded",
       cardStyle: "raised",
     },
-    header: { variant: "classic", sticky: true, showSearch: true },
+    header: header("classic", true, true, "left"),
     homepage: {
       sections: [
         section("hero", "hero", "", 1),
@@ -73,7 +89,7 @@ export const PRESETS: Record<ThemePreset, ThemeConfig> = {
       buttonStyle: "rounded",
       cardStyle: "bordered",
     },
-    header: { variant: "classic", sticky: true, showSearch: true },
+    header: header("classic", true, true, "right"),
     homepage: {
       sections: [
         section("latest", "latest", "Latest posts", 8),
@@ -95,7 +111,7 @@ export const PRESETS: Record<ThemePreset, ThemeConfig> = {
       buttonStyle: "pill",
       cardStyle: "flat",
     },
-    header: { variant: "minimal", sticky: false, showSearch: false },
+    header: header("minimal", false, false, "right"),
     homepage: { sections: [section("latest", "latest", "Writing", 12)] },
     listing: { cardVariant: "text", perPage: 12 },
   },
@@ -112,7 +128,7 @@ export const PRESETS: Record<ThemePreset, ThemeConfig> = {
       buttonStyle: "square",
       cardStyle: "bordered",
     },
-    header: { variant: "classic", sticky: true, showSearch: true },
+    header: header("classic", true, true, "left"),
     homepage: {
       sections: [
         section("hero", "hero", "", 1),
@@ -135,7 +151,7 @@ export const PRESETS: Record<ThemePreset, ThemeConfig> = {
       buttonStyle: "rounded",
       cardStyle: "bordered",
     },
-    header: { variant: "minimal", sticky: true, showSearch: true },
+    header: header("minimal", true, true, "right", "drawer"),
     homepage: {
       sections: [
         section("categories", "popular-categories", "Guides", 12),
@@ -158,7 +174,7 @@ export const PRESETS: Record<ThemePreset, ThemeConfig> = {
       buttonStyle: "pill",
       cardStyle: "raised",
     },
-    header: { variant: "classic", sticky: true, showSearch: true },
+    header: header("classic", true, true, "right"),
     homepage: {
       sections: [
         section("hero", "hero", "", 1),
@@ -174,13 +190,19 @@ export const PRESETS: Record<ThemePreset, ThemeConfig> = {
 export const DEFAULT_PRESET: ThemePreset = "minimal-editorial";
 
 /** A copy of the preset that keeps the given site identity (name, description, logo). */
-export function presetConfig(
-  preset: ThemePreset,
-  site?: ThemeConfig["site"],
-  branding?: ThemeConfig["branding"],
-): ThemeConfig {
+/**
+ * A preset's look on top of the site's content: the site identity, logo, menu, header button,
+ * announcement and footer survive, so trying a preset never loses work.
+ */
+export function presetConfig(preset: ThemePreset, current?: ThemeConfig): ThemeConfig {
   const config = structuredClone(PRESETS[preset]);
-  if (site) config.site = site;
-  if (branding) config.branding = structuredClone(branding);
+  if (!current) return config;
+  const keep = structuredClone(current);
+  config.site = keep.site;
+  config.branding = keep.branding;
+  config.navigation = keep.navigation;
+  config.header.cta = keep.header.cta;
+  config.header.announcement = keep.header.announcement;
+  config.footer = keep.footer;
   return config;
 }
