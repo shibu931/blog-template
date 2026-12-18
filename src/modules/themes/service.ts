@@ -2,6 +2,7 @@ import "server-only";
 import { Types } from "mongoose";
 import { categoryExists } from "@/modules/categories";
 import { recordAudit } from "@/modules/audit";
+import { getMediaByIds } from "@/modules/media";
 import { can, type Actor } from "@/modules/rbac";
 import { withTransaction } from "@/server/db/transaction";
 import { errors } from "@/server/errors";
@@ -78,6 +79,44 @@ export async function getThemeAdminState(actor: Actor): Promise<ThemeAdminState>
   };
 }
 
+const LOGO_SLOTS = ["logo", "logoDark"] as const;
+
+/**
+ * Logos must be library images; their stored size is taken from the library (never from the
+ * client). `strict` refuses a missing image; otherwise (restoring an old version) it is dropped.
+ */
+async function resolveLogos(config: ThemeConfig, strict: boolean): Promise<ThemeConfig> {
+  const ids = LOGO_SLOTS.flatMap((k) => (config.branding[k] ? [config.branding[k].mediaId] : []));
+  if (ids.length === 0) return config;
+  const media = await getMediaByIds(ids);
+  const branding = { ...config.branding };
+  for (const slot of LOGO_SLOTS) {
+    const current = branding[slot];
+    if (!current) continue;
+    const m = media.get(current.mediaId);
+    if (!m) {
+      if (strict) {
+        throw errors.validation("The logo image is no longer in the media library.", {
+          [`branding.${slot}`]: ["Choose another image."],
+        });
+      }
+      branding[slot] = null;
+      continue;
+    }
+    branding[slot] = { mediaId: m.id, width: m.width, height: m.height };
+  }
+  return { ...config, branding };
+}
+
+/** True when the draft or live theme uses the image as a logo (the library refuses to delete it). */
+export async function isMediaUsedByTheme(mediaId: string): Promise<boolean> {
+  const doc = await loadDoc();
+  return [doc?.draft, doc?.published].some((raw) => {
+    const config = parseConfig(raw);
+    return !!config && LOGO_SLOTS.some((k) => config.branding[k]?.mediaId === mediaId);
+  });
+}
+
 /** Section category references must exist; everything else is covered by the schema. */
 async function validateReferences(config: ThemeConfig): Promise<void> {
   for (const [i, s] of config.homepage.sections.entries()) {
@@ -91,7 +130,7 @@ async function validateReferences(config: ThemeConfig): Promise<void> {
 
 export async function saveThemeDraft(actor: Actor, input: unknown): Promise<ThemeConfig> {
   requireEdit(actor);
-  const config = themeConfigSchema.parse(input);
+  const config = await resolveLogos(themeConfigSchema.parse(input), true);
   await validateReferences(config);
   await Themes().updateOne({ key: KEY }, { $set: { draft: config }, $setOnInsert: { key: KEY } }, { upsert: true });
   await recordAudit({ actor, action: "theme.draft_saved", targetType: "theme", targetId: KEY });
@@ -103,7 +142,7 @@ export async function applyThemePreset(actor: Actor, input: unknown): Promise<Th
   requireEdit(actor);
   const { preset } = applyPresetSchema.parse(input);
   const current = await getDraftTheme(actor);
-  const config = presetConfig(preset, current.site);
+  const config = presetConfig(preset, current.site, current.branding);
   await Themes().updateOne({ key: KEY }, { $set: { draft: config }, $setOnInsert: { key: KEY } }, { upsert: true });
   await recordAudit({ actor, action: "theme.preset_applied", targetType: "theme", targetId: KEY, meta: { preset } });
   return config;
@@ -114,8 +153,9 @@ export async function publishTheme(actor: Actor): Promise<{ version: number }> {
   requirePublish(actor);
   return withTransaction(async (session) => {
     const doc = await Themes().findOne({ key: KEY }).session(session).lean<ThemeDoc>();
-    const config = parseConfig(doc?.draft);
-    if (!config) throw errors.unprocessable("There is no draft to publish.");
+    const parsed = parseConfig(doc?.draft);
+    if (!parsed) throw errors.unprocessable("There is no draft to publish.");
+    const config = await resolveLogos(parsed, true);
     await validateReferences(config);
     const version = (doc?.version ?? 0) + 1;
     await Themes().updateOne(
@@ -149,8 +189,9 @@ export async function rollbackTheme(actor: Actor, input: unknown): Promise<{ ver
   return withTransaction(async (session) => {
     const doc = await Themes().findOne({ key: KEY }).session(session).lean<ThemeDoc>();
     const entry = doc?.versions.find((v) => v.version === target);
-    const config = entry ? parseConfig(entry.config) : null;
-    if (!doc || !config) throw errors.notFound("That version isn't available.");
+    const parsed = entry ? parseConfig(entry.config) : null;
+    if (!doc || !parsed) throw errors.notFound("That version isn't available.");
+    const config = await resolveLogos(parsed, false);
     const version = doc.version + 1;
     await Themes().updateOne(
       { key: KEY },

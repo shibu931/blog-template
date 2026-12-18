@@ -160,10 +160,12 @@ export async function updateMedia(actor: Actor, input: unknown): Promise<MediaDT
 
 /**
  * Removes the image (the file bytes are deleted too). The caller must pass how many posts
- * still use it: images in use are refused so no published article loses a picture.
+ * still use it and whether the theme uses it as the logo: images in use are refused so no
+ * published article or the site header loses a picture.
  */
-export async function deleteMedia(actor: Actor, id: string, usedByPosts: number): Promise<void> {
+export async function deleteMedia(actor: Actor, id: string, usedByPosts: number, usedAsLogo = false): Promise<void> {
   const doc = await loadManageable(actor, id);
+  if (usedAsLogo) throw errors.conflict("This image is the site logo. Choose another logo in Theme first.");
   if (usedByPosts > 0) {
     throw errors.conflict(
       `This image is used in ${usedByPosts} post${usedByPosts === 1 ? "" : "s"}. Remove it there first.`,

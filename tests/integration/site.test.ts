@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { beforeEach, describe, expect, it } from "vitest";
 import { AuditLogs } from "@/modules/audit";
 import { ensureAuthorForUser, getPublicAuthorBySlug, Authors } from "@/modules/authors";
@@ -18,12 +19,14 @@ import {
 } from "@/modules/posts";
 import type { Actor } from "@/modules/rbac";
 import { invalidateSettingsCache } from "@/modules/settings";
+import { deleteMedia, uploadMedia } from "@/modules/media";
 import { createTag, getTagBySlug } from "@/modules/tags";
 import {
   applyThemePreset,
   getDraftTheme,
   getPublishedTheme,
   getThemeAdminState,
+  isMediaUsedByTheme,
   presetConfig,
   publishTheme,
   rollbackTheme,
@@ -98,6 +101,67 @@ describe("theme service", () => {
     expect(state.published.tokens.primary).toBe(draft.tokens.primary);
     expect(state.versions.map((v) => v.version)).toEqual([3, 2, 1]);
     await expect(rollbackTheme(admin, { version: 99 })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  async function logoImage(admin: Actor, width = 600, height = 200) {
+    const bytes = await sharp({ create: { width, height, channels: 4, background: "#00000000" } })
+      .png()
+      .toBuffer();
+    return uploadMedia(admin, { bytes: new Uint8Array(bytes), name: "logo.png" });
+  }
+
+  it("keeps a library logo with its real size, through presets, and protects it from deletion", async () => {
+    const admin = await writer("admin");
+    const media = await logoImage(admin);
+    const config = presetConfig("tech-blog");
+    // The size sent by the client is ignored: the library is the source of truth.
+    config.branding.logo = { mediaId: media.id, width: 1, height: 1 };
+    const saved = await saveThemeDraft(admin, config);
+    expect(saved.branding.logo).toEqual({ mediaId: media.id, width: 600, height: 200 });
+
+    await applyThemePreset(admin, { preset: "midnight" });
+    const draft = await getDraftTheme(admin);
+    expect(draft.preset).toBe("midnight");
+    expect(draft.branding.logo?.mediaId).toBe(media.id);
+
+    expect(await isMediaUsedByTheme(media.id)).toBe(true);
+    await expect(deleteMedia(admin, media.id, 0, true)).rejects.toMatchObject({ code: "CONFLICT" });
+
+    const missing = presetConfig("docs");
+    missing.branding.logoDark = { mediaId: "b".repeat(24), width: 10, height: 10 };
+    await expect(saveThemeDraft(admin, missing)).rejects.toMatchObject({
+      code: "VALIDATION",
+      fieldErrors: { "branding.logoDark": ["Choose another image."] },
+    });
+  });
+
+  it("restoring an old version drops a logo whose image was deleted since", async () => {
+    const admin = await writer("admin");
+    const media = await logoImage(admin);
+    const withLogo = presetConfig("docs");
+    withLogo.branding.logo = { mediaId: media.id, width: 600, height: 200 };
+    await saveThemeDraft(admin, withLogo);
+    await publishTheme(admin); // v1 with the logo
+    await saveThemeDraft(admin, presetConfig("docs"));
+    await publishTheme(admin); // v2 without
+    expect(await isMediaUsedByTheme(media.id)).toBe(false);
+    await deleteMedia(admin, media.id, 0, false);
+
+    await rollbackTheme(admin, { version: 1 });
+    expect((await getPublishedTheme()).branding.logo).toBeNull();
+  });
+
+  it("stores only chosen colours and refuses unreadable ones", async () => {
+    const admin = await writer("admin");
+    const config = presetConfig("tech-blog");
+    config.colors.dark.headerBg = "#101820";
+    const saved = await saveThemeDraft(admin, config);
+    expect(saved.colors.dark).toMatchObject({ headerBg: "#101820", text: null });
+
+    const unreadable = presetConfig("tech-blog");
+    unreadable.colors.light.text = "#dddddd";
+    await expect(saveThemeDraft(admin, unreadable)).rejects.toThrow(/too hard to read/);
+    expect((await getDraftTheme(admin)).colors.dark.headerBg).toBe("#101820");
   });
 
   it("falls back to the default when stored data is invalid", async () => {

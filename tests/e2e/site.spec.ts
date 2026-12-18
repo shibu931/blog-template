@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { E2E_ADMIN, expect, newClient, signIn, test, watchCspViolations, watchPageErrors } from "./helpers";
 
 test("an admin publishes a post and a theme; readers browse, search and follow the result", async ({ browser }) => {
@@ -31,6 +32,28 @@ test("an admin publishes a post and a theme; readers browse, search and follow t
   await expect(admin.getByText("Preset applied to the draft.")).toBeVisible();
   await expect(admin.getByRole("combobox", { name: "Color mode" })).toContainText("Dark");
   await admin.getByLabel("Site name").fill(siteName);
+
+  // Design options: a logo uploaded from the editor, a font, a card style and a header colour.
+  const logo = await sharp({ create: { width: 360, height: 120, channels: 4, background: "#f0506eff" } })
+    .png()
+    .toBuffer();
+  await admin.getByRole("button", { name: "Choose image" }).first().click();
+  await admin
+    .getByLabel("Upload images")
+    .setInputFiles({ name: `logo-${stamp}.png`, mimeType: "image/png", buffer: logo });
+  await expect(admin.getByRole("img", { name: "Logo", exact: true })).toBeVisible();
+  await admin.getByRole("combobox", { name: "Heading font" }).click();
+  await admin.getByRole("option", { name: "Playfair Display (serif)" }).click();
+  await admin.getByRole("combobox", { name: "Card style" }).click();
+  await admin.getByRole("option", { name: "Flat (no outline)" }).click();
+  await expect(admin.getByRole("button", { name: "Dark mode colors (in use)" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // Unreadable text is flagged before saving.
+  await admin.getByLabel("Header background", { exact: true }).fill("#f5ede7");
+  await expect(admin.getByText(/Not allowed: Header text color on header background/)).toBeVisible();
+  await admin.getByLabel("Header background", { exact: true }).fill("#1d1426");
   await admin.getByRole("button", { name: "Save draft" }).click();
   await expect(admin.getByText("Draft saved.")).toBeVisible();
   await admin.getByRole("button", { name: "Publish", exact: true }).click();
@@ -42,7 +65,13 @@ test("an admin publishes a post and a theme; readers browse, search and follow t
   const pageErrors = watchPageErrors(reader);
   await reader.goto("/");
   await expect(reader.getByRole("link", { name: siteName }).first()).toBeVisible();
-  await expect(reader.locator('[data-site-mode="dark"]')).toHaveAttribute("data-theme-preset", "midnight");
+  const frame = reader.locator('[data-site-mode="dark"]');
+  await expect(frame).toHaveAttribute("data-theme-preset", "midnight");
+  await expect(frame).toHaveAttribute("data-card-style", "flat");
+  await expect(reader.locator("header img.site-logo")).toBeVisible();
+  await expect(reader.locator('head link[rel="icon"][href^="/media/"]')).toHaveCount(1);
+  await expect(frame).toHaveAttribute("style", /--site-header-bg:\s*#1d1426/);
+  await expect(reader.getByRole("heading", { level: 2 }).first()).toHaveClass(/ff-playfair/);
   await expect(reader.getByRole("link", { name: title }).first()).toBeVisible();
 
   await reader.goto("/content");

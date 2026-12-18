@@ -104,7 +104,7 @@ export function PostCard({
       );
     case "horizontal":
       return (
-        <article className="post-card grid gap-2 sm:grid-cols-[10rem_1fr] sm:gap-6">
+        <article className="post-card post-card-horizontal grid gap-2 sm:grid-cols-[10rem_1fr] sm:gap-6">
           {post.featuredImage ? <Cover post={post} /> : <Meta post={post} />}
           <div className="flex flex-col gap-1.5">
             <h3 className={`text-xl font-semibold tracking-tight ${font}`}>{title}</h3>

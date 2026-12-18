@@ -15,12 +15,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { formatDateTime } from "@/lib/format";
 import { applyThemePresetAction, publishThemeAction, rollbackThemeAction, saveThemeDraftAction } from "../actions";
+import { ColorsEditor, LogoField } from "./branding-fields";
 import {
+  BUTTON_STYLES,
+  CARD_STYLES,
   COLOR_MODES,
   CARD_VARIANTS,
   CONTENT_WIDTHS,
   FONT_FAMILIES,
+  FONT_LABELS,
   HEADER_VARIANTS,
+  LOGO_SIZE_PX,
+  LOGO_SIZES,
   PRESET_LABELS,
   RADII,
   SECTION_LABELS,
@@ -156,6 +162,38 @@ export function ThemeEditor({
 
         <Card>
           <CardHeader>
+            <CardTitle as="h2">Logo</CardTitle>
+            <CardDescription>
+              Upload logos in Media first. Transparent PNG or WebP works best. Applying a preset keeps the logo.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <FieldGroup>
+              <LogoField control={form.control} name="branding.logo" label="Logo" />
+              <LogoField
+                control={form.control}
+                name="branding.logoDark"
+                label="Logo for dark mode (optional)"
+                description="Used instead of the logo when the color mode is Dark, e.g. a light version."
+              />
+              <SelectField
+                control={form.control}
+                name="branding.logoSize"
+                label="Logo height"
+                options={LOGO_SIZES.map((s) => ({ value: s, label: `${s.toUpperCase()} (${LOGO_SIZE_PX[s]}px)` }))}
+              />
+              <SwitchField control={form.control} name="branding.showName" label="Show the name beside the logo" />
+              <SwitchField
+                control={form.control}
+                name="branding.favicon"
+                label="Use the logo as the browser tab icon"
+              />
+            </FieldGroup>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
             <CardTitle as="h2">Look</CardTitle>
             <CardDescription>
               A preset replaces everything below except the site name and description. Unsaved edits are lost.
@@ -241,15 +279,44 @@ export function ThemeEditor({
                 control={form.control}
                 name="tokens.headingFont"
                 label="Heading font"
-                options={opts(FONT_FAMILIES, { sans: "Sans (Geist)", serif: "Serif (Source Serif)" })}
+                options={opts(FONT_FAMILIES, FONT_LABELS)}
               />
               <SelectField
                 control={form.control}
                 name="tokens.bodyFont"
                 label="Body font"
-                options={opts(FONT_FAMILIES, { sans: "Sans (Geist)", serif: "Serif (Source Serif)" })}
+                options={opts(FONT_FAMILIES, FONT_LABELS)}
+              />
+              <SelectField
+                control={form.control}
+                name="tokens.buttonStyle"
+                label="Button shape"
+                options={opts(BUTTON_STYLES, { square: "Square", rounded: "Rounded", pill: "Pill" })}
+              />
+              <SelectField
+                control={form.control}
+                name="tokens.cardStyle"
+                label="Card style"
+                options={opts(CARD_STYLES, {
+                  flat: "Flat (no outline)",
+                  bordered: "Bordered",
+                  raised: "Raised (shadow)",
+                })}
               />
             </FieldGroup>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle as="h2">Colors</CardTitle>
+            <CardDescription>
+              Leave a color empty to keep the built-in one. Each color mode has its own set; the site uses the set of
+              the color mode chosen above. Text must stay readable: very low contrast can&apos;t be saved.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ColorsEditor control={form.control} />
           </CardContent>
         </Card>
 

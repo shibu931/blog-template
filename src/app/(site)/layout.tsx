@@ -1,6 +1,19 @@
+import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { SiteFrame } from "@/site/components/site-frame";
+import { mediaUrl } from "@/lib/media-url";
+import { activeLogo, getSiteTheme, SiteFrame } from "@/site/components/site-frame";
+
+/** The theme's logo as the browser tab icon, when the theme asks for it. */
+export async function generateMetadata(): Promise<Metadata> {
+  await connection();
+  const theme = await getSiteTheme();
+  const logo = theme.branding.favicon ? activeLogo(theme) : null;
+  if (!logo) return {};
+  const url = mediaUrl(logo.mediaId, 480);
+  return { icons: { icon: [{ url, type: "image/webp" }], apple: [{ url }] } };
+}
 
 /**
  * Public pages share one frame (header, footer, theme variables). The frame reads the

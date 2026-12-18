@@ -319,11 +319,15 @@
     background: color-mix(in oklab, var(--primary) 40%, transparent);
   }
   [data-site-mode="dark"] .site-header {
-    background: color-mix(in oklab, var(--background) 72%, transparent);
+    background: color-mix(in oklab, var(--site-header-bg, var(--background)) 72%, transparent);
     backdrop-filter: blur(14px) saturate(140%);
   }
   [data-site-mode="dark"] .site-name {
-    background: linear-gradient(100deg, var(--foreground) 30%, var(--primary));
+    background: linear-gradient(
+      100deg,
+      var(--site-header-fg, var(--foreground)) 30%,
+      var(--site-accent2, var(--primary))
+    );
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
@@ -390,8 +394,8 @@
   }
   [data-site-mode="dark"] .site-hero-eyebrow {
     @apply inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1;
-    border-color: color-mix(in oklab, var(--primary) 50%, transparent);
-    background: color-mix(in oklab, var(--primary) 12%, transparent);
+    border-color: color-mix(in oklab, var(--site-accent2, var(--primary)) 50%, transparent);
+    background: color-mix(in oklab, var(--site-accent2, var(--primary)) 12%, transparent);
   }
 
   /* Stories: a drop cap, warm links, and a glowing advisory box. */
@@ -439,5 +443,101 @@
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+/*
+ * Theme options (themes/css.ts): curated fonts, header/footer colours, link and secondary
+ * accent colours, button shape and card style. Unset variables fall back to the built-in look.
+ */
+@layer components {
+  .ff-sans {
+    font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  }
+  .ff-inter {
+    font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  }
+  .ff-dm-sans {
+    font-family: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  }
+  .ff-space-grotesk {
+    font-family: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  }
+  .ff-serif {
+    font-family: var(--font-source-serif), Georgia, serif;
+  }
+  .ff-lora {
+    font-family: var(--font-lora), Georgia, serif;
+  }
+  .ff-merriweather {
+    font-family: var(--font-merriweather), Georgia, serif;
+  }
+  .ff-playfair {
+    font-family: var(--font-playfair), Georgia, serif;
+  }
+
+  .site-frame .site-header {
+    background: var(--site-header-bg, var(--background));
+    color: var(--site-header-fg, inherit);
+  }
+  .site-frame .site-footer {
+    background: var(--site-footer-bg, transparent);
+    color: var(--site-footer-fg, var(--muted-foreground));
+  }
+  .site-frame .site-logo {
+    height: var(--site-logo-height, 32px);
+    width: auto;
+    max-width: 16rem;
+    object-fit: contain;
+  }
+  .site-frame .article-body a {
+    color: var(--site-link, inherit);
+  }
+  .site-frame [data-slot="button"] {
+    border-radius: var(--site-button-radius, var(--radius));
+  }
+  .site-frame .site-chip:hover {
+    border-color: var(--site-accent2, var(--primary));
+  }
+
+  /* Search field: page colours, or a tint of the header colours inside the header. */
+  .site-search-input {
+    background: var(--background);
+    color: var(--foreground);
+    border: 1px solid var(--border);
+  }
+  .site-search-input::placeholder {
+    color: color-mix(in oklab, currentColor 60%, transparent);
+  }
+  .site-header .site-search-input {
+    background: color-mix(in oklab, var(--site-header-fg, var(--foreground)) 8%, transparent);
+    color: var(--site-header-fg, var(--foreground));
+    border-color: color-mix(in oklab, var(--site-header-fg, var(--foreground)) 28%, transparent);
+  }
+
+  /* Card styles: flat (no outline), bordered (default), raised (shadow). */
+  .site-frame[data-card-style="flat"] .post-card-horizontal,
+  .site-frame[data-card-style="raised"] .post-card-horizontal {
+    padding: 1rem;
+    border-radius: var(--radius);
+  }
+  .site-frame[data-card-style="flat"] .post-card,
+  .site-frame[data-card-style="flat"] .site-tile {
+    border-color: transparent;
+    background: color-mix(in oklab, var(--muted) 55%, transparent);
+  }
+  .site-frame[data-card-style="raised"] .post-card,
+  .site-frame[data-card-style="raised"] .site-tile {
+    background-color: var(--card);
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.06),
+      0 10px 30px -14px rgb(0 0 0 / 0.3);
+  }
+  .site-frame[data-card-style="raised"]:not(.dark) .post-card:hover,
+  .site-frame[data-card-style="raised"]:not(.dark) .post-card:focus-within {
+    transform: translateY(-3px);
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.06),
+      0 18px 40px -16px rgb(0 0 0 / 0.38);
   }
 }

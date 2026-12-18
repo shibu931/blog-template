@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { countPostsUsingMedia, getMediaUsage, listUsedMediaIds } from "@/modules/posts";
+import { isMediaUsedByTheme } from "@/modules/themes";
 import { defineAction } from "@/server/actions/define-action";
 import { errors } from "@/server/errors";
 import { MAX_UPLOAD_BYTES, type MediaListItem } from "./shared";
@@ -60,7 +61,8 @@ export const deleteMediaAction = defineAction({
   input: mediaIdSchema,
   rateLimit: { limit: 60, windowMs: 60 * 60_000 },
   handler: async ({ input, auth }) => {
-    await deleteMedia(auth.actor, input.id, await countPostsUsingMedia(input.id));
+    const [posts, logo] = await Promise.all([countPostsUsingMedia(input.id), isMediaUsedByTheme(input.id)]);
+    await deleteMedia(auth.actor, input.id, posts, logo);
     refresh();
     return null;
   },

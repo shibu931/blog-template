@@ -15,9 +15,13 @@ export function SearchBox({ defaultValue = "" }: { defaultValue?: string }) {
         maxLength={100}
         defaultValue={defaultValue}
         placeholder="Search"
-        className="h-8 w-36 rounded-[var(--radius)] border bg-background px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-48"
+        className="site-search-input h-8 w-36 rounded-[var(--radius)] px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-48"
       />
-      <button type="submit" aria-label="Search" className="rounded-[var(--radius)] p-1.5 hover:bg-muted">
+      <button
+        type="submit"
+        aria-label="Search"
+        className="rounded-[var(--radius)] p-1.5 hover:bg-[color-mix(in_oklab,currentColor_12%,transparent)]"
+      >
         <Search className="size-4" aria-hidden />
       </button>
     </form>

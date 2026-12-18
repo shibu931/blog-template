@@ -9,7 +9,7 @@ import { getMediaByIds } from "@/modules/media";
 import { getPostForEditor, STATUS_LABELS, type PostEditorDTO } from "@/modules/posts";
 import type { Actor } from "@/modules/rbac";
 import { getTagsByIds } from "@/modules/tags";
-import { fontClass, themeCssVars } from "@/modules/themes/shared";
+import { fontClass, themeFrameProps } from "@/modules/themes/shared";
 import { isAppError } from "@/server/errors";
 import { ArticleFeaturedImage, ArticleHeader, ArticleTags, ArticleWarnings } from "@/site/components/article-parts";
 import { getSiteTheme } from "@/site/components/site-frame";
@@ -45,6 +45,7 @@ export default async function PostPreviewPage({ params }: PageProps<"/admin/post
   const category = post.categoryId ? categories.get(post.categoryId) : undefined;
   const image = post.featuredMediaId ? media.get(post.featuredMediaId) : undefined;
   const author = post.author ? authors.get(post.author.id) : undefined;
+  const frame = themeFrameProps(theme);
   const showToc = theme.article.showToc && post.derived.toc.length > 1;
 
   return (
@@ -71,10 +72,9 @@ export default async function PostPreviewPage({ params }: PageProps<"/admin/post
       </div>
 
       <div
-        className={`site-frame rounded-md border bg-background px-4 py-12 text-foreground sm:px-6 ${fontClass(theme.tokens.bodyFont)} ${theme.tokens.mode === "dark" ? "dark" : ""}`}
-        style={themeCssVars(theme) as React.CSSProperties}
-        data-theme-preset={theme.preset}
-        data-site-mode={theme.tokens.mode}
+        {...frame}
+        className={`${frame.className} rounded-md border bg-background px-4 py-12 text-foreground sm:px-6`}
+        style={frame.style as React.CSSProperties}
       >
         <div className={`mx-auto grid max-w-5xl gap-10 ${showToc ? "lg:grid-cols-[minmax(0,1fr)_14rem]" : ""}`}>
           <article

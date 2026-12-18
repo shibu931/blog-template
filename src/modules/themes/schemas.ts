@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { contrastRatio, MIN_CONTRAST } from "./color";
 
 /**
  * The site theme: validated JSON rendered by fixed components (ARCHITECTURE.md §9.1).
@@ -27,7 +28,35 @@ export const PRESET_LABELS: Record<ThemePreset, string> = {
   midnight: "Midnight (dark)",
 };
 
-export const FONT_FAMILIES = ["sans", "serif"] as const;
+/**
+ * Curated fonts (self-hosted by next/font, downloaded by the browser only when a theme uses
+ * them). `sans` and `serif` are the original two, kept so stored themes stay valid.
+ */
+export const FONT_FAMILIES = [
+  "sans",
+  "inter",
+  "dm-sans",
+  "space-grotesk",
+  "serif",
+  "lora",
+  "merriweather",
+  "playfair",
+] as const;
+export type FontFamily = (typeof FONT_FAMILIES)[number];
+export const FONT_LABELS: Record<FontFamily, string> = {
+  sans: "Geist (sans)",
+  inter: "Inter (sans)",
+  "dm-sans": "DM Sans (sans)",
+  "space-grotesk": "Space Grotesk (sans)",
+  serif: "Source Serif (serif)",
+  lora: "Lora (serif)",
+  merriweather: "Merriweather (serif)",
+  playfair: "Playfair Display (serif)",
+};
+export const BUTTON_STYLES = ["square", "rounded", "pill"] as const;
+export const CARD_STYLES = ["flat", "bordered", "raised"] as const;
+export const LOGO_SIZES = ["sm", "md", "lg", "xl"] as const;
+export const LOGO_SIZE_PX: Record<(typeof LOGO_SIZES)[number], number> = { sm: 24, md: 32, lg: 40, xl: 56 };
 export const RADII = ["none", "sm", "md", "lg", "xl"] as const;
 export const CONTENT_WIDTHS = ["narrow", "normal", "wide"] as const;
 export const COLOR_MODES = ["light", "dark"] as const;
@@ -62,6 +91,119 @@ const linkTarget = z
     }
   }, "Use a path like /about or a full http(s) address.");
 
+/**
+ * Site colours a theme may override, per colour mode. Empty (null) keeps the built-in colour
+ * of that mode, so a theme only stores what someone actually chose.
+ */
+export const PALETTE_KEYS = [
+  "background",
+  "surface",
+  "text",
+  "muted",
+  "border",
+  "link",
+  "accent2",
+  "headerBg",
+  "headerText",
+  "footerBg",
+  "footerText",
+] as const;
+export type PaletteKey = (typeof PALETTE_KEYS)[number];
+export const PALETTE_LABELS: Record<PaletteKey, string> = {
+  background: "Page background",
+  surface: "Cards and panels",
+  text: "Text",
+  muted: "Secondary text",
+  border: "Borders",
+  link: "Links in articles",
+  accent2: "Secondary accent",
+  headerBg: "Header background",
+  headerText: "Header text color",
+  footerBg: "Footer background",
+  footerText: "Footer text color",
+};
+
+const optionalHex = hexColor.nullable().default(null);
+const paletteSchema = z.object(
+  Object.fromEntries(PALETTE_KEYS.map((k) => [k, optionalHex])) as Record<PaletteKey, typeof optionalHex>,
+);
+export type Palette = z.infer<typeof paletteSchema>;
+export const EMPTY_PALETTE: Palette = Object.fromEntries(PALETTE_KEYS.map((k) => [k, null])) as Palette;
+
+/** The built-in colours of each mode (hex equivalents of the CSS defaults), for contrast checks. */
+export const BUILT_IN_COLORS: Record<
+  (typeof COLOR_MODES)[number],
+  Record<"background" | "surface" | "text" | "muted", string>
+> = {
+  light: { background: "#ffffff", surface: "#ffffff", text: "#0a0a0a", muted: "#737373" },
+  dark: { background: "#0f0a12", surface: "#19121c", text: "#f5ede7", muted: "#b7adb9" },
+};
+
+/** The colour each palette slot resolves to (chosen, else derived from the others, else built in). */
+export function effectivePalette(
+  palette: Palette,
+  mode: (typeof COLOR_MODES)[number],
+  primary: string,
+): Record<Exclude<PaletteKey, "border">, string> {
+  const d = BUILT_IN_COLORS[mode];
+  const background = palette.background ?? d.background;
+  const text = palette.text ?? d.text;
+  const muted = palette.muted ?? d.muted;
+  return {
+    background,
+    surface: palette.surface ?? (palette.background ? background : d.surface),
+    text,
+    muted,
+    link: palette.link ?? primary,
+    accent2: palette.accent2 ?? primary,
+    headerBg: palette.headerBg ?? background,
+    headerText: palette.headerText ?? text,
+    footerBg: palette.footerBg ?? background,
+    footerText: palette.footerText ?? muted,
+  };
+}
+
+/** Text/background pairs that must stay readable: [text slot, background slot]. */
+export const CONTRAST_PAIRS: readonly [PaletteKey, PaletteKey][] = [
+  ["text", "background"],
+  ["text", "surface"],
+  ["muted", "background"],
+  ["link", "background"],
+  ["headerText", "headerBg"],
+  ["footerText", "footerBg"],
+];
+
+/**
+ * Pairs with too little contrast, counting only pairs where someone chose at least one of the
+ * two colours (built-in pairs are fine, and stored themes from before colours existed stay valid).
+ */
+export function contrastProblems(
+  palette: Palette,
+  mode: (typeof COLOR_MODES)[number],
+  primary: string,
+  min = MIN_CONTRAST,
+): { fg: PaletteKey; bg: PaletteKey; ratio: number }[] {
+  const eff = effectivePalette(palette, mode, primary);
+  const out: { fg: PaletteKey; bg: PaletteKey; ratio: number }[] = [];
+  for (const [fg, bg] of CONTRAST_PAIRS) {
+    if (!palette[fg] && !palette[bg]) continue;
+    const ratio = contrastRatio(eff[fg as keyof typeof eff], eff[bg as keyof typeof eff]);
+    if (ratio < min) out.push({ fg, bg, ratio });
+  }
+  return out;
+}
+
+/** A library image used as the logo. Width and height are filled in from the library on save. */
+const logoSchema = z
+  .object({
+    mediaId: objectId,
+    width: z.number().int().min(1).max(20_000),
+    height: z.number().int().min(1).max(20_000),
+  })
+  .nullable()
+  .default(null);
+export type ThemeLogo = NonNullable<z.infer<typeof logoSchema>>;
+
 const navItem = z.object({ label: z.string().trim().min(1, "Enter a label.").max(30), href: linkTarget });
 
 export const homeSectionSchema = z.object({
@@ -75,38 +217,69 @@ export const homeSectionSchema = z.object({
 });
 export type HomeSection = z.infer<typeof homeSectionSchema>;
 
-export const themeConfigSchema = z.object({
-  preset: z.enum(THEME_PRESETS),
-  site: z.object({
-    name: z.string().trim().min(1, "Enter a site name.").max(60),
-    description: z.string().trim().max(200).default(""),
-  }),
-  tokens: z.object({
-    primary: hexColor,
-    radius: z.enum(RADII),
-    contentWidth: z.enum(CONTENT_WIDTHS),
-    headingFont: z.enum(FONT_FAMILIES),
-    bodyFont: z.enum(FONT_FAMILIES),
-    /** Dark switches the public site to the moody palette and its effects; older themes read as light. */
-    mode: z.enum(COLOR_MODES).default("light"),
-  }),
-  header: z.object({
-    variant: z.enum(HEADER_VARIANTS),
-    sticky: z.boolean(),
-    showSearch: z.boolean(),
-  }),
-  navigation: z.array(navItem).max(8),
-  homepage: z.object({ sections: z.array(homeSectionSchema).max(10) }),
-  listing: z.object({ cardVariant: z.enum(CARD_VARIANTS), perPage: z.number().int().min(6).max(24) }),
-  article: z.object({
-    showToc: z.boolean(),
-    showProgress: z.boolean(),
-    showShare: z.boolean(),
-    showRelated: z.boolean(),
-    showAuthorBox: z.boolean(),
-  }),
-  footer: z.object({ text: z.string().trim().max(200).default(""), links: z.array(navItem).max(8) }),
-});
+export const themeConfigSchema = z
+  .object({
+    preset: z.enum(THEME_PRESETS),
+    site: z.object({
+      name: z.string().trim().min(1, "Enter a site name.").max(60),
+      description: z.string().trim().max(200).default(""),
+    }),
+    tokens: z.object({
+      primary: hexColor,
+      radius: z.enum(RADII),
+      contentWidth: z.enum(CONTENT_WIDTHS),
+      headingFont: z.enum(FONT_FAMILIES),
+      bodyFont: z.enum(FONT_FAMILIES),
+      /** Dark switches the public site to the moody palette and its effects; older themes read as light. */
+      mode: z.enum(COLOR_MODES).default("light"),
+      buttonStyle: z.enum(BUTTON_STYLES).default("rounded"),
+      cardStyle: z.enum(CARD_STYLES).default("bordered"),
+    }),
+    /** Logo, shown in the header and used as the browser tab icon. Older themes have none. */
+    branding: z
+      .object({
+        logo: logoSchema,
+        /** Optional version for dark mode (e.g. a light logo on the dark palette). */
+        logoDark: logoSchema,
+        logoSize: z.enum(LOGO_SIZES).default("md"),
+        /** Show the site name next to the logo (always shown when there is no logo). */
+        showName: z.boolean().default(true),
+        /** Use the logo as the browser tab icon. */
+        favicon: z.boolean().default(true),
+      })
+      .prefault({}),
+    /** Colour overrides for each mode; only the active mode's are applied. */
+    colors: z.object({ light: paletteSchema.prefault({}), dark: paletteSchema.prefault({}) }).prefault({}),
+    header: z.object({
+      variant: z.enum(HEADER_VARIANTS),
+      sticky: z.boolean(),
+      showSearch: z.boolean(),
+    }),
+    navigation: z.array(navItem).max(8),
+    homepage: z.object({ sections: z.array(homeSectionSchema).max(10) }),
+    listing: z.object({ cardVariant: z.enum(CARD_VARIANTS), perPage: z.number().int().min(6).max(24) }),
+    article: z.object({
+      showToc: z.boolean(),
+      showProgress: z.boolean(),
+      showShare: z.boolean(),
+      showRelated: z.boolean(),
+      showAuthorBox: z.boolean(),
+    }),
+    footer: z.object({ text: z.string().trim().max(200).default(""), links: z.array(navItem).max(8) }),
+  })
+  .superRefine((config, ctx) => {
+    for (const mode of COLOR_MODES) {
+      const palette = config.colors[mode];
+      for (const p of contrastProblems(palette, mode, config.tokens.primary)) {
+        const field = palette[p.fg] ? p.fg : p.bg;
+        ctx.addIssue({
+          code: "custom",
+          path: ["colors", mode, field],
+          message: `${PALETTE_LABELS[p.fg]} on ${PALETTE_LABELS[p.bg].toLowerCase()} is too hard to read (contrast ${p.ratio.toFixed(1)}:1, needs at least ${MIN_CONTRAST}:1).`,
+        });
+      }
+    }
+  });
 export type ThemeConfig = z.infer<typeof themeConfigSchema>;
 export type ThemeConfigInput = z.input<typeof themeConfigSchema>;
 

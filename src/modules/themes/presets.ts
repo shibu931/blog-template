@@ -1,4 +1,4 @@
-import type { HomeSection, ThemeConfig, ThemePreset } from "./schemas";
+import { EMPTY_PALETTE, type HomeSection, type ThemeConfig, type ThemePreset } from "./schemas";
 
 const section = (
   id: string,
@@ -13,6 +13,8 @@ const base: Omit<ThemeConfig, "preset" | "tokens" | "header" | "homepage" | "lis
   navigation: [{ label: "All posts", href: "/content" }],
   article: { showToc: true, showProgress: true, showShare: true, showRelated: true, showAuthorBox: true },
   footer: { text: "", links: [] },
+  branding: { logo: null, logoDark: null, logoSize: "md", showName: true, favicon: true },
+  colors: { light: { ...EMPTY_PALETTE }, dark: { ...EMPTY_PALETTE } },
 };
 
 /** The six built-in starting points. Applying one replaces everything except the site identity. */
@@ -20,7 +22,16 @@ export const PRESETS: Record<ThemePreset, ThemeConfig> = {
   "minimal-editorial": {
     ...base,
     preset: "minimal-editorial",
-    tokens: { primary: "#1f2937", radius: "sm", contentWidth: "narrow", headingFont: "serif", bodyFont: "serif", mode: "light" },
+    tokens: {
+      primary: "#1f2937",
+      radius: "sm",
+      contentWidth: "narrow",
+      headingFont: "serif",
+      bodyFont: "serif",
+      mode: "light",
+      buttonStyle: "square",
+      cardStyle: "flat",
+    },
     header: { variant: "centered", sticky: false, showSearch: true },
     homepage: { sections: [section("latest", "latest", "Latest", 10)] },
     listing: { cardVariant: "text", perPage: 12 },
@@ -28,7 +39,16 @@ export const PRESETS: Record<ThemePreset, ThemeConfig> = {
   "modern-magazine": {
     ...base,
     preset: "modern-magazine",
-    tokens: { primary: "#dc2626", radius: "md", contentWidth: "wide", headingFont: "sans", bodyFont: "sans", mode: "light" },
+    tokens: {
+      primary: "#dc2626",
+      radius: "md",
+      contentWidth: "wide",
+      headingFont: "playfair",
+      bodyFont: "inter",
+      mode: "light",
+      buttonStyle: "rounded",
+      cardStyle: "raised",
+    },
     header: { variant: "classic", sticky: true, showSearch: true },
     homepage: {
       sections: [
@@ -43,7 +63,16 @@ export const PRESETS: Record<ThemePreset, ThemeConfig> = {
   "tech-blog": {
     ...base,
     preset: "tech-blog",
-    tokens: { primary: "#2563eb", radius: "md", contentWidth: "normal", headingFont: "sans", bodyFont: "sans", mode: "light" },
+    tokens: {
+      primary: "#2563eb",
+      radius: "md",
+      contentWidth: "normal",
+      headingFont: "space-grotesk",
+      bodyFont: "inter",
+      mode: "light",
+      buttonStyle: "rounded",
+      cardStyle: "bordered",
+    },
     header: { variant: "classic", sticky: true, showSearch: true },
     homepage: {
       sections: [
@@ -56,7 +85,16 @@ export const PRESETS: Record<ThemePreset, ThemeConfig> = {
   personal: {
     ...base,
     preset: "personal",
-    tokens: { primary: "#7c3aed", radius: "lg", contentWidth: "narrow", headingFont: "sans", bodyFont: "serif", mode: "light" },
+    tokens: {
+      primary: "#7c3aed",
+      radius: "lg",
+      contentWidth: "narrow",
+      headingFont: "dm-sans",
+      bodyFont: "lora",
+      mode: "light",
+      buttonStyle: "pill",
+      cardStyle: "flat",
+    },
     header: { variant: "minimal", sticky: false, showSearch: false },
     homepage: { sections: [section("latest", "latest", "Writing", 12)] },
     listing: { cardVariant: "text", perPage: 12 },
@@ -64,7 +102,16 @@ export const PRESETS: Record<ThemePreset, ThemeConfig> = {
   "news-portal": {
     ...base,
     preset: "news-portal",
-    tokens: { primary: "#0f766e", radius: "none", contentWidth: "wide", headingFont: "serif", bodyFont: "sans", mode: "light" },
+    tokens: {
+      primary: "#0f766e",
+      radius: "none",
+      contentWidth: "wide",
+      headingFont: "merriweather",
+      bodyFont: "inter",
+      mode: "light",
+      buttonStyle: "square",
+      cardStyle: "bordered",
+    },
     header: { variant: "classic", sticky: true, showSearch: true },
     homepage: {
       sections: [
@@ -78,7 +125,16 @@ export const PRESETS: Record<ThemePreset, ThemeConfig> = {
   docs: {
     ...base,
     preset: "docs",
-    tokens: { primary: "#0369a1", radius: "sm", contentWidth: "normal", headingFont: "sans", bodyFont: "sans", mode: "light" },
+    tokens: {
+      primary: "#0369a1",
+      radius: "sm",
+      contentWidth: "normal",
+      headingFont: "inter",
+      bodyFont: "inter",
+      mode: "light",
+      buttonStyle: "rounded",
+      cardStyle: "bordered",
+    },
     header: { variant: "minimal", sticky: true, showSearch: true },
     homepage: {
       sections: [
@@ -99,6 +155,8 @@ export const PRESETS: Record<ThemePreset, ThemeConfig> = {
       headingFont: "serif",
       bodyFont: "sans",
       mode: "dark",
+      buttonStyle: "pill",
+      cardStyle: "raised",
     },
     header: { variant: "classic", sticky: true, showSearch: true },
     homepage: {
@@ -115,9 +173,14 @@ export const PRESETS: Record<ThemePreset, ThemeConfig> = {
 
 export const DEFAULT_PRESET: ThemePreset = "minimal-editorial";
 
-/** A copy of the preset that keeps the given site identity. */
-export function presetConfig(preset: ThemePreset, site?: ThemeConfig["site"]): ThemeConfig {
+/** A copy of the preset that keeps the given site identity (name, description, logo). */
+export function presetConfig(
+  preset: ThemePreset,
+  site?: ThemeConfig["site"],
+  branding?: ThemeConfig["branding"],
+): ThemeConfig {
   const config = structuredClone(PRESETS[preset]);
   if (site) config.site = site;
+  if (branding) config.branding = structuredClone(branding);
   return config;
 }
