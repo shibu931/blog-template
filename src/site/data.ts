@@ -14,6 +14,7 @@ import {
   type PublicPostLookup,
   type PublicPostSummaryDTO,
 } from "@/modules/posts";
+import { getPublicPage, type PublicPageDTO } from "@/modules/pages";
 import { getTagBySlug } from "@/modules/tags";
 import { getPublishedTheme, type ThemeConfig } from "@/modules/themes";
 
@@ -24,6 +25,7 @@ import { getPublishedTheme, type ThemeConfig } from "@/modules/themes";
  *   posts      — anything derived from public post copies
  *   taxonomy   — categories and tags
  *   authors    — author profiles and follower counts
+ *   pages      — published stand-alone pages
  *
  * `minute` (whole minutes since the epoch, from the caller) is part of every key that
  * depends on the current time, so a scheduled post becomes visible within a minute (at most 60s early) of its
@@ -186,4 +188,12 @@ export async function loadSearch(q: string, minute: number): Promise<PublicPostS
   cacheTag("posts", "taxonomy", "authors");
   cacheLife("minutes");
   return searchPublicPosts(q, 20, at(minute));
+}
+
+/** The published page at `/slug` (pages module), or null. */
+export async function loadPublicPage(slug: string): Promise<PublicPageDTO | null> {
+  "use cache";
+  cacheTag("pages", `page:${slug}`);
+  cacheLife("hours");
+  return getPublicPage(slug);
 }

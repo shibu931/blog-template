@@ -540,11 +540,7 @@ export function ThemeEditor({
               label="Footer layout"
               options={opts(FOOTER_LAYOUTS, FOOTER_LAYOUT_LABELS)}
             />
-            <SwitchField
-              control={form.control}
-              name="footer.showLogo"
-              label="Show the logo in the footer"
-            />
+            <SwitchField control={form.control} name="footer.showLogo" label="Show the logo in the footer" />
             <AboutField control={form.control} />
             {footerLayout === "columns" && <FooterColumnsEditor control={form.control} />}
             <SocialEditor control={form.control} />

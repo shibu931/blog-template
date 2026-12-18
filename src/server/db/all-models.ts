@@ -29,6 +29,8 @@ import {
   SpamDetections,
 } from "@/modules/moderation";
 import { AnalyticsAggregates, AnalyticsEvents, AnalyticsSessions } from "@/modules/analytics";
+import { ContactMessages } from "@/modules/messages";
+import { PageRevisions, Pages } from "@/modules/pages";
 
 /**
  * Every model accessor in the application. Used by `npm run db:sync-indexes` (and tests)
@@ -71,4 +73,7 @@ export const ALL_MODELS = [
   SeoLinkChecks,
   ImportSources,
   ImportRecords,
+  Pages,
+  PageRevisions,
+  ContactMessages,
 ] as const;

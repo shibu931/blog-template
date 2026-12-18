@@ -7,6 +7,8 @@ import {
   MessagesSquare,
   ShieldAlert,
   FileText,
+  Files,
+  Inbox,
   FolderTree,
   Images,
   Palette,
@@ -40,6 +42,8 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   redirects: CornerUpRight,
   importer: FileDown,
   theme: Palette,
+  pages: Files,
+  messages: Inbox,
 };
 
 export function NavIconGlyph({ icon, className }: { icon: NavIcon; className?: string }) {

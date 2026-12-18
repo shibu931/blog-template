@@ -28,6 +28,12 @@ export const PERMISSIONS = {
   "category.manage": { group: "Content", label: "Manage categories" },
   "tag.manage": { group: "Content", label: "Manage tags" },
 
+  // Pages and messages
+  "page.manage": { group: "Pages", label: "Create and edit pages" },
+  "page.publish": { group: "Pages", label: "Publish, unpublish and delete pages" },
+  "message.read": { group: "Pages", label: "Read contact form messages" },
+  "message.manage": { group: "Pages", label: "Archive and delete contact form messages" },
+
   // Media
   "media.upload": { group: "Media", label: "Upload media" },
   "media.manage.own": { group: "Media", label: "Manage own media" },

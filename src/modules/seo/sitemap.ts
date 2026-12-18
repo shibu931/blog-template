@@ -2,6 +2,7 @@ import "server-only";
 import { env } from "@/env";
 import { getPublicAuthorsByIds } from "@/modules/authors";
 import { flattenTree, getCategoryTree } from "@/modules/categories";
+import { listSitemapPages } from "@/modules/pages";
 import { countSitemapPosts, getPublicAuthorCounts, getPublicCategoryCounts, listSitemapPosts } from "@/modules/posts";
 import { absoluteUrl } from "@/lib/seo";
 import { buildSitemapIndexXml, buildSitemapXml, chunkCount, SITEMAP_CHUNK, type SitemapEntry } from "@/lib/sitemap";
@@ -39,10 +40,11 @@ export async function sitemapChunkXml(chunk: number): Promise<string | null> {
 }
 
 async function siteEntries(base: string): Promise<SitemapEntry[]> {
-  const [tree, categoryCounts, authorCounts] = await Promise.all([
+  const [tree, categoryCounts, authorCounts, pages] = await Promise.all([
     getCategoryTree(),
     getPublicCategoryCounts(),
     getPublicAuthorCounts(),
+    listSitemapPages(),
   ]);
   const categories = flattenTree(tree);
   const withPosts = categories.filter((c) => (categoryCounts.get(c.id) ?? 0) > 0);
@@ -55,6 +57,12 @@ async function siteEntries(base: string): Promise<SitemapEntry[]> {
   return [
     { url: absoluteUrl(base, "/"), changeFrequency: "daily", priority: 1 },
     { url: absoluteUrl(base, "/content"), changeFrequency: "daily", priority: 0.9 },
+    ...pages.map((p): SitemapEntry => ({
+      url: absoluteUrl(base, p.path),
+      lastModified: p.updatedAt,
+      changeFrequency: "monthly",
+      priority: 0.5,
+    })),
     ...visible.map((c): SitemapEntry => ({
       url: absoluteUrl(base, `/category/${c.path}`),
       changeFrequency: "weekly",

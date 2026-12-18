@@ -23,7 +23,9 @@ export type NavIcon =
   | "seo"
   | "redirects"
   | "importer"
-  | "theme";
+  | "theme"
+  | "pages"
+  | "messages";
 
 export interface NavItem {
   title: string;
@@ -68,6 +70,20 @@ export const ADMIN_NAV: NavGroup[] = [
         icon: "posts",
         anyOf: ["post.read.own", "post.read.any", "post.update.any", "post.publish.any"],
         keywords: ["articles", "drafts", "review", "publish"],
+      },
+      {
+        title: "Pages",
+        href: "/admin/pages",
+        icon: "pages",
+        anyOf: ["page.manage"],
+        keywords: ["about", "contact", "privacy", "static"],
+      },
+      {
+        title: "Messages",
+        href: "/admin/messages",
+        icon: "messages",
+        anyOf: ["message.read"],
+        keywords: ["contact", "inbox", "form"],
       },
       {
         title: "Categories",

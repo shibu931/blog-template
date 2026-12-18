@@ -137,6 +137,32 @@ export async function saveThemeDraft(actor: Actor, input: unknown): Promise<Them
   return config;
 }
 
+/**
+ * Adds a link to the draft's header menu or footer links (e.g. a new page), unless a link to
+ * the same address is already there. The theme still needs publishing.
+ */
+export async function addThemeMenuLink(
+  actor: Actor,
+  target: "header" | "footer",
+  link: { label: string; href: string },
+): Promise<{ added: boolean }> {
+  requireEdit(actor);
+  const draft = await getDraftTheme(actor);
+  const label = link.label.trim().slice(0, 30);
+  const list = target === "header" ? draft.navigation : draft.footer.links;
+  if (list.some((l) => l.href === link.href)) return { added: false };
+  if (list.length >= 8) {
+    throw errors.unprocessable(
+      `The ${target === "header" ? "header menu" : "footer"} already has 8 links. Remove one in Theme first.`,
+    );
+  }
+  const next = structuredClone(draft);
+  if (target === "header") next.navigation.push({ label, href: link.href, children: [] });
+  else next.footer.links.push({ label, href: link.href });
+  await saveThemeDraft(actor, next);
+  return { added: true };
+}
+
 /** Replaces the draft with a preset, keeping the site name and description. */
 export async function applyThemePreset(actor: Actor, input: unknown): Promise<ThemeConfig> {
   requireEdit(actor);
