@@ -186,6 +186,29 @@ describe("theme service", () => {
     await expect(saveThemeDraft(admin, broken)).rejects.toThrow(/sub-links for a dropdown/);
   });
 
+  it("stores footer columns and social links, keeps them through presets and refuses foreign addresses", async () => {
+    const admin = await writer("admin");
+    const config = presetConfig("docs");
+    config.footer = {
+      ...config.footer,
+      layout: "columns",
+      about: "Field notes on herons.",
+      showLogo: true,
+      columns: [{ heading: "Read", links: [{ label: "All posts", href: "/content" }] }],
+      social: [
+        { network: "instagram", url: "https://instagram.com/herons" },
+        { network: "email", url: "hello@example.com" },
+      ],
+    };
+    await saveThemeDraft(admin, config);
+    await applyThemePreset(admin, { preset: "news-portal" });
+    expect((await getDraftTheme(admin)).footer).toEqual(config.footer);
+
+    const foreign = structuredClone(config);
+    foreign.footer.social = [{ network: "instagram", url: "https://instagram.example.net/herons" }];
+    await expect(saveThemeDraft(admin, foreign)).rejects.toThrow(/Instagram address/);
+  });
+
   it("falls back to the default when stored data is invalid", async () => {
     await Themes().create({ key: "site", published: { preset: "nope" }, version: 1 });
     expect((await getPublishedTheme()).preset).toBe("minimal-editorial");

@@ -74,6 +74,115 @@ export const MOBILE_MENU_LABELS: Record<(typeof MOBILE_MENUS)[number], string> =
   dropdown: "Menu button, list below the header",
   drawer: "Menu button, panel from the side",
 };
+export const FOOTER_LAYOUTS = ["simple", "columns", "centered"] as const;
+export const FOOTER_LAYOUT_LABELS: Record<(typeof FOOTER_LAYOUTS)[number], string> = {
+  simple: "Simple (links and a line of text)",
+  columns: "Columns (about block and link columns)",
+  centered: "Centered",
+};
+export const MAX_FOOTER_COLUMNS = 4;
+export const MAX_SOCIAL_LINKS = 12;
+
+/** Social profiles shown as icons. Each brand only accepts its own web addresses. */
+export const SOCIAL_NETWORKS = [
+  "x",
+  "facebook",
+  "instagram",
+  "linkedin",
+  "youtube",
+  "tiktok",
+  "threads",
+  "bluesky",
+  "mastodon",
+  "pinterest",
+  "reddit",
+  "discord",
+  "telegram",
+  "whatsapp",
+  "twitch",
+  "github",
+  "patreon",
+  "substack",
+  "medium",
+  "email",
+  "website",
+] as const;
+export type SocialNetwork = (typeof SOCIAL_NETWORKS)[number];
+export const SOCIAL_LABELS: Record<SocialNetwork, string> = {
+  x: "X (Twitter)",
+  facebook: "Facebook",
+  instagram: "Instagram",
+  linkedin: "LinkedIn",
+  youtube: "YouTube",
+  tiktok: "TikTok",
+  threads: "Threads",
+  bluesky: "Bluesky",
+  mastodon: "Mastodon",
+  pinterest: "Pinterest",
+  reddit: "Reddit",
+  discord: "Discord",
+  telegram: "Telegram",
+  whatsapp: "WhatsApp",
+  twitch: "Twitch",
+  github: "GitHub",
+  patreon: "Patreon",
+  substack: "Substack",
+  medium: "Medium",
+  email: "Email",
+  website: "Website",
+};
+/** Hosts each network's links must be on (or a subdomain of). Mastodon and websites can be anywhere. */
+export const SOCIAL_HOSTS: Partial<Record<SocialNetwork, readonly string[]>> = {
+  x: ["x.com", "twitter.com"],
+  facebook: ["facebook.com", "fb.com"],
+  instagram: ["instagram.com"],
+  linkedin: ["linkedin.com"],
+  youtube: ["youtube.com", "youtu.be"],
+  tiktok: ["tiktok.com"],
+  threads: ["threads.net", "threads.com"],
+  bluesky: ["bsky.app"],
+  pinterest: ["pinterest.com"],
+  reddit: ["reddit.com"],
+  discord: ["discord.gg", "discord.com"],
+  telegram: ["t.me", "telegram.me"],
+  whatsapp: ["wa.me", "whatsapp.com"],
+  twitch: ["twitch.tv"],
+  github: ["github.com"],
+  patreon: ["patreon.com"],
+  substack: ["substack.com"],
+  medium: ["medium.com"],
+};
+
+/** Why a social link is refused, or null when it is fine. */
+export function socialLinkProblem(network: SocialNetwork, url: string): string | null {
+  if (network === "email") {
+    const address = url.replace(/^mailto:/i, "");
+    return /^[^\s@/:?#]+@[^\s@/:?#]+\.[^\s@/:?#]+$/.test(address) ? null : "Enter an email address.";
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return "Enter a full address starting with https://.";
+  }
+  if (parsed.protocol !== "https:") return "Enter a full address starting with https://.";
+  const hosts = SOCIAL_HOSTS[network];
+  const host = parsed.hostname.toLowerCase();
+  if (hosts && !hosts.some((h) => host === h || host.endsWith(`.${h}`)))
+    return `Use a ${SOCIAL_LABELS[network]} address (${hosts.join(" or ")}).`;
+  return null;
+}
+
+/** The href for a social link: email addresses get a mailto: prefix. */
+export function socialHref(network: SocialNetwork, url: string): string {
+  return network === "email" && !url.toLowerCase().startsWith("mailto:") ? `mailto:${url}` : url;
+}
+
+/** Fills `{year}` and `{site}` in the bottom line; empty text means the usual copyright line. */
+export function footerLine(text: string, siteName: string, year: number): string {
+  return (text || "© {year} {site}").replaceAll("{year}", String(year)).replaceAll("{site}", siteName);
+}
+
 export const MAX_MENU_ITEMS = 8;
 export const MAX_SUBMENU_ITEMS = 8;
 export const CARD_VARIANTS = ["classic", "horizontal", "compact", "text"] as const;
@@ -240,6 +349,19 @@ const menuItem = z
   });
 export type MenuItem = z.infer<typeof menuItem>;
 
+const footerColumn = z.object({
+  heading: z.string().trim().min(1, "Enter a heading.").max(40),
+  links: z.array(navItem).min(1, "Add at least one link.").max(MAX_SUBMENU_ITEMS),
+});
+
+const socialLink = z
+  .object({ network: z.enum(SOCIAL_NETWORKS), url: z.string().trim().min(1, "Enter the address.").max(300) })
+  .superRefine((link, ctx) => {
+    const problem = socialLinkProblem(link.network, link.url);
+    if (problem) ctx.addIssue({ code: "custom", path: ["url"], message: problem });
+  });
+export type SocialLink = z.infer<typeof socialLink>;
+
 /** An optional header button, e.g. "Subscribe". */
 const ctaSchema = z
   .object({
@@ -333,7 +455,18 @@ export const themeConfigSchema = z
       showRelated: z.boolean(),
       showAuthorBox: z.boolean(),
     }),
-    footer: z.object({ text: z.string().trim().max(200).default(""), links: z.array(navItem).max(8) }),
+    footer: z.object({
+      layout: z.enum(FOOTER_LAYOUTS).default("simple"),
+      /** The bottom line. `{year}` and `{site}` are filled in; empty means "© {year} {site}". */
+      text: z.string().trim().max(200).default(""),
+      links: z.array(navItem).max(8),
+      /** A short description shown with the logo (columns and centered layouts). */
+      about: z.string().trim().max(300).default(""),
+      showLogo: z.boolean().default(false),
+      /** Link columns (columns layout). */
+      columns: z.array(footerColumn).max(MAX_FOOTER_COLUMNS).default([]),
+      social: z.array(socialLink).max(MAX_SOCIAL_LINKS).default([]),
+    }),
   })
   .superRefine((config, ctx) => {
     for (const mode of COLOR_MODES) {

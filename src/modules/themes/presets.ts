@@ -28,7 +28,7 @@ const base: Omit<ThemeConfig, "preset" | "tokens" | "header" | "homepage" | "lis
   site: { name: "Blog", description: "" },
   navigation: [{ label: "All posts", href: "/content", children: [] }],
   article: { showToc: true, showProgress: true, showShare: true, showRelated: true, showAuthorBox: true },
-  footer: { text: "", links: [] },
+  footer: { layout: "simple", text: "", links: [], about: "", showLogo: false, columns: [], social: [] },
   branding: { logo: null, logoDark: null, logoSize: "md", showName: true, favicon: true },
   colors: { light: { ...EMPTY_PALETTE }, dark: { ...EMPTY_PALETTE } },
 };

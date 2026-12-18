@@ -78,6 +78,31 @@ test("an admin publishes a post and a theme; readers browse, search and follow t
   await admin.getByRole("switch", { name: "Show an announcement above the header" }).check();
   await admin.getByLabel("Announcement", { exact: true }).fill(`Spring census ${stamp}`);
   await admin.getByRole("switch", { name: /Readers can close it/ }).check();
+
+  // Footer: columns layout with the logo, an about text, one link column, a social link and a
+  // bottom line with the year filled in. Presets keep the footer, so clear earlier runs first.
+  await admin.getByRole("combobox", { name: "Footer layout" }).click();
+  await admin.getByRole("option", { name: /^Columns/ }).click();
+  await admin.getByRole("switch", { name: "Show the logo in the footer" }).check();
+  await admin.getByLabel("About text").fill("Field notes on herons and their neighbours.");
+  const columnsBox = admin.getByRole("group", { name: "Link columns" });
+  while ((await columnsBox.getByRole("button", { name: "Remove column 1" }).count()) > 0)
+    await columnsBox.getByRole("button", { name: "Remove column 1" }).click();
+  await columnsBox.getByRole("button", { name: "Add column" }).click();
+  await columnsBox.getByLabel("Column 1 heading").fill("Read");
+  await columnsBox.getByLabel("Link label").fill("Every story");
+  await columnsBox.getByLabel("Link", { exact: true }).fill("/content");
+  const socialBox = admin.getByRole("group", { name: "Social links" });
+  while ((await socialBox.getByRole("button", { name: "Remove social link 1" }).count()) > 0)
+    await socialBox.getByRole("button", { name: "Remove social link 1" }).click();
+  await socialBox.getByRole("button", { name: "Add social link" }).click();
+  await socialBox.getByRole("combobox", { name: "Network" }).click();
+  await admin.getByRole("option", { name: "GitHub" }).click();
+  await socialBox.getByLabel("Address").fill("https://gitlab.com/herons");
+  await socialBox.getByLabel("Address").blur();
+  await expect(socialBox.getByText(/Use a GitHub address/)).toBeVisible();
+  await socialBox.getByLabel("Address").fill("https://github.com/herons");
+  await admin.getByLabel("Bottom line").fill("{site} field notes, {year}");
   await admin.getByRole("button", { name: "Save draft" }).click();
   await expect(admin.getByText("Draft saved.")).toBeVisible();
   await admin.getByRole("button", { name: "Publish", exact: true }).click();
@@ -118,6 +143,16 @@ test("an admin publishes a post and a theme; readers browse, search and follow t
   await reader.reload();
   await expect(reader.getByRole("link", { name: "Subscribe" })).toBeVisible();
   await expect(reader.getByRole("region", { name: "Announcement" })).toHaveCount(0);
+
+  // The footer in the columns layout.
+  const footer = reader.locator("footer.site-footer");
+  await expect(footer).toContainText("Field notes on herons and their neighbours.");
+  await expect(
+    footer.getByRole("navigation", { name: "Read" }).getByRole("link", { name: "Every story" }),
+  ).toHaveAttribute("href", "/content");
+  await expect(footer.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "https://github.com/herons");
+  await expect(footer.locator("svg path").first()).toBeAttached();
+  await expect(footer).toContainText(`${siteName} field notes, ${new Date().getFullYear()}`);
 
   // Small screens fold the menu into a button; following a link closes it and marks the page.
   await reader.setViewportSize({ width: 390, height: 800 });

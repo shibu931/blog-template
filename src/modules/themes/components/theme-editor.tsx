@@ -16,6 +16,7 @@ import { Switch } from "@/components/ui/switch";
 import { formatDateTime } from "@/lib/format";
 import { applyThemePresetAction, publishThemeAction, rollbackThemeAction, saveThemeDraftAction } from "../actions";
 import { ColorsEditor, LogoField } from "./branding-fields";
+import { AboutField, FooterColumnsEditor, SocialEditor } from "./footer-fields";
 import { MenuEditor } from "./menu-fields";
 import {
   BUTTON_STYLES,
@@ -24,6 +25,8 @@ import {
   CARD_VARIANTS,
   CONTENT_WIDTHS,
   FONT_FAMILIES,
+  FOOTER_LAYOUT_LABELS,
+  FOOTER_LAYOUTS,
   FONT_LABELS,
   HEADER_VARIANT_LABELS,
   HEADER_VARIANTS,
@@ -139,6 +142,7 @@ export function ThemeEditor({
     control: form.control,
     name: ["header.variant", "header.cta.enabled", "header.announcement.enabled"],
   });
+  const footerLayout = useWatch({ control: form.control, name: "footer.layout" });
   const footerLinks = useFieldArray({ control: form.control, name: "footer.links" });
   const sections = useFieldArray({ control: form.control, name: "homepage.sections" });
   const dirty = form.formState.isDirty;
@@ -530,12 +534,27 @@ export function ThemeEditor({
             <CardTitle as="h2">Footer</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
+            <SelectField
+              control={form.control}
+              name="footer.layout"
+              label="Footer layout"
+              options={opts(FOOTER_LAYOUTS, FOOTER_LAYOUT_LABELS)}
+            />
+            <SwitchField
+              control={form.control}
+              name="footer.showLogo"
+              label="Show the logo in the footer"
+            />
+            <AboutField control={form.control} />
+            {footerLayout === "columns" && <FooterColumnsEditor control={form.control} />}
+            <SocialEditor control={form.control} />
             <TextField
               control={form.control}
               name="footer.text"
-              label="Footer text"
+              label="Bottom line"
               maxLength={200}
-              description="Leave empty for a copyright line."
+              placeholder="© {year} {site}"
+              description="{year} becomes the current year and {site} the site name. Empty: © {year} {site}."
             />
             <LinkRows title="Footer links" rows={footerLinks} control={form.control} base="footer.links" />
           </CardContent>

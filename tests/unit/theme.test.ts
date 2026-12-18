@@ -7,6 +7,10 @@ import { DEFAULT_PRESET, PRESETS, presetConfig } from "@/modules/themes/presets"
 import {
   contrastProblems,
   EMPTY_PALETTE,
+  footerLine,
+  SOCIAL_NETWORKS,
+  socialHref,
+  socialLinkProblem,
   FONT_FAMILIES,
   THEME_PRESETS,
   themeConfigSchema,
@@ -260,7 +264,12 @@ describe("theme header and navigation (D2)", () => {
     current.navigation = [{ label: "About", href: "", children: [{ label: "Team", href: "/team" }] }];
     current.header.cta = { enabled: true, label: "Join", href: "/join" };
     current.header.announcement = { enabled: true, text: "Hi", linkLabel: "", href: "", dismissible: true };
-    current.footer = { text: "Made with care", links: [{ label: "Privacy", href: "/privacy" }] };
+    current.footer = {
+      ...current.footer,
+      text: "Made with care",
+      links: [{ label: "Privacy", href: "/privacy" }],
+      social: [{ network: "github", url: "https://github.com/example" }],
+    };
     const applied = presetConfig("midnight", current);
     expect(applied.navigation).toEqual(current.navigation);
     expect(applied.header.cta).toEqual(current.header.cta);
@@ -270,5 +279,69 @@ describe("theme header and navigation (D2)", () => {
     expect(applied.header.mobileMenu).toBe(PRESETS.midnight.header.mobileMenu);
     applied.navigation[0]!.children[0]!.label = "Changed";
     expect(current.navigation[0]!.children[0]!.label).toBe("Team");
+  });
+});
+
+describe("theme footer (D3)", () => {
+  const valid = presetConfig("docs");
+  const parse = (patch: (c: ReturnType<typeof presetConfig>) => void) => {
+    const c = structuredClone(valid);
+    patch(c);
+    return themeConfigSchema.safeParse(c);
+  };
+  const paths = (r: ReturnType<typeof parse>) => (r.success ? [] : r.error.issues.map((i) => i.path.join(".")));
+
+  it("reads footers saved before D3 as the simple layout with nothing new", () => {
+    const legacy = structuredClone(valid) as unknown as { footer: unknown };
+    legacy.footer = { text: "Hi", links: [{ label: "About", href: "/about" }] };
+    expect(themeConfigSchema.parse(legacy).footer).toEqual({
+      layout: "simple",
+      text: "Hi",
+      links: [{ label: "About", href: "/about" }],
+      about: "",
+      showLogo: false,
+      columns: [],
+      social: [],
+    });
+  });
+
+  it("limits columns and needs a heading and a link in each", () => {
+    const col = { heading: "Read", links: [{ label: "All", href: "/content" }] };
+    expect(parse((c) => (c.footer.columns = [col, col, col, col])).success).toBe(true);
+    expect(parse((c) => (c.footer.columns = [col, col, col, col, col])).success).toBe(false);
+    expect(paths(parse((c) => (c.footer.columns = [{ heading: "", links: [] }])))).toEqual([
+      "footer.columns.0.heading",
+      "footer.columns.0.links",
+    ]);
+    expect(
+      paths(parse((c) => (c.footer.columns = [{ ...col, links: [{ label: "x", href: "javascript:x" }] }]))),
+    ).toEqual(["footer.columns.0.links.0.href"]);
+  });
+
+  it("accepts each network's own https addresses only", () => {
+    expect(socialLinkProblem("instagram", "https://www.instagram.com/me")).toBeNull();
+    expect(socialLinkProblem("x", "https://twitter.com/me")).toBeNull();
+    expect(socialLinkProblem("instagram", "https://evil.example/instagram.com")).toMatch(/Instagram address/);
+    expect(socialLinkProblem("instagram", "https://instagram.com.evil.example/")).not.toBeNull();
+    expect(socialLinkProblem("github", "http://github.com/me")).toMatch(/https/);
+    expect(socialLinkProblem("github", "javascript:alert(1)")).not.toBeNull();
+    expect(socialLinkProblem("mastodon", "https://mastodon.social/@me")).toBeNull();
+    expect(socialLinkProblem("website", "https://example.org")).toBeNull();
+    expect(socialLinkProblem("email", "hello@example.com")).toBeNull();
+    expect(socialLinkProblem("email", "mailto:hello@example.com")).toBeNull();
+    expect(socialLinkProblem("email", "mailto:a@b.c?bcc=x@y.z")).not.toBeNull();
+    expect(socialLinkProblem("email", "not an email")).not.toBeNull();
+    expect(socialHref("email", "hello@example.com")).toBe("mailto:hello@example.com");
+    expect(socialHref("github", "https://github.com/me")).toBe("https://github.com/me");
+    for (const n of SOCIAL_NETWORKS) expect(typeof socialLinkProblem(n, "https://")).toBe("string");
+    expect(paths(parse((c) => (c.footer.social = [{ network: "youtube", url: "https://vimeo.com/x" }])))).toEqual([
+      "footer.social.0.url",
+    ]);
+  });
+
+  it("fills the year and site name in the bottom line", () => {
+    expect(footerLine("", "Herons", 2027)).toBe("© 2027 Herons");
+    expect(footerLine("{site} since 2019 – {year}", "Herons", 2027)).toBe("Herons since 2019 – 2027");
+    expect(footerLine("Plain text", "Herons", 2027)).toBe("Plain text");
   });
 });

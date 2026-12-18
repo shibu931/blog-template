@@ -16,6 +16,7 @@ import {
 } from "@/modules/themes";
 import { loadTheme } from "../data";
 import { SearchBox } from "./search-box";
+import { SiteFooter } from "./site-footer";
 import { AnnouncementBar, MenuLink, MobileMenu, NavDropdown } from "./site-nav";
 
 const MENU_JUSTIFY = { left: "justify-start", center: "justify-center", right: "justify-end" } as const;
@@ -106,7 +107,6 @@ export async function SiteFrame({ children }: { children: ReactNode }) {
   await connection();
   const { theme, preview } = await resolveTheme();
   const { header, site, navigation, footer } = theme;
-  const year = new Date().getFullYear();
   const logo = activeLogo(theme);
   const showName = !logo || theme.branding.showName;
   const name = (
@@ -211,18 +211,7 @@ export async function SiteFrame({ children }: { children: ReactNode }) {
       <div className="flex flex-1 flex-col">{children}</div>
       {!preview && <script src="/t.js" defer />}
       <footer className="site-footer border-t">
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-4 py-8 text-sm sm:px-6">
-          {footer.links.length > 0 && (
-            <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-1">
-              {footer.links.map((l) => (
-                <Link key={`${l.href}:${l.label}`} href={l.href} className="hover:underline">
-                  {l.label}
-                </Link>
-              ))}
-            </nav>
-          )}
-          <p>{footer.text || `© ${year} ${site.name}`}</p>
-        </div>
+        <SiteFooter footer={footer} siteName={site.name} logo={logo} showName={theme.branding.showName} />
       </footer>
     </div>
   );
