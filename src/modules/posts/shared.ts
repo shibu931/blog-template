@@ -139,7 +139,10 @@ export interface PublicPostDTO {
 }
 
 /** A post as listed (cards, search results): everything except the body. */
-export type PublicPostSummaryDTO = Omit<PublicPostDTO, "doc" | "toc" | "wordCount">;
+export type PublicPostSummaryDTO = Omit<PublicPostDTO, "doc" | "toc" | "wordCount"> & {
+  /** The start of the body as plain text, for cards; empty for posts that are not public. */
+  snippet: string;
+};
 
 export interface AutosaveDTO {
   baseVersion: number;

@@ -10,6 +10,7 @@ import {
   getPublicCategoryCounts,
   getRelatedPosts,
   listPublicPosts,
+  listPublicPostsByIds,
   registerPostJobs,
   searchPublicPosts,
   updatePost,
@@ -204,14 +205,32 @@ describe("public site queries", () => {
     expect([...(await getPublicAuthorCounts()).values()]).toEqual([1]);
   });
 
-  it("lists posts as summaries without bodies", async () => {
+  it("lists posts as summaries carrying only the opening of the body", async () => {
     const author = await writer();
     const mod = await writer("moderator");
-    await publish(author, mod, { body: "Body that must not travel in lists." });
+    const filler = "word ".repeat(200);
+    await publish(author, mod, {
+      body: `The story opens here.\n\n${filler}\n\nAn ending that must not travel in lists.`,
+    });
     const [post] = await listPublicPosts();
     expect(post).toBeDefined();
+    expect(post!.snippet.startsWith("The story opens here. word word")).toBe(true);
+    expect(post!.snippet.endsWith("…")).toBe(true);
+    expect(post!.snippet.length).toBeLessThanOrEqual(241);
     expect(JSON.stringify(post)).not.toContain("must not travel");
     expect(post).not.toHaveProperty("doc");
+  });
+
+  it("never gives a card the text of a members-only post", async () => {
+    const author = await writer();
+    const mod = await writer("moderator");
+    const open = await publish(author, mod, { body: "Free to read." });
+    const members = await publish(author, mod, { body: "Paid words.", visibility: "members" });
+    const cards = await listPublicPostsByIds([open, members]);
+    expect(cards.map((c) => [c.id, c.snippet])).toEqual([
+      [open, "Free to read."],
+      [members, ""],
+    ]);
   });
 
   it("exposes public author data without account details and hides suspended authors", async () => {

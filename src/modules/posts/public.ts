@@ -29,9 +29,12 @@ export function publicPostFilter(now: Date): Record<string, unknown> {
   };
 }
 
-type PublicDoc = Pick<PostDoc, "_id" | "authorId"> & { live: LiveDoc };
+type PublicDoc = Pick<PostDoc, "_id" | "authorId"> & { live: LiveDoc; snippet?: string };
 
-/** List queries never load the body or the search text. */
+/** Characters of body text loaded per listed post: enough for a line or two on a card. */
+export const SNIPPET_CHARS = 240;
+
+/** List queries never load the body, and only the first few hundred characters of the search text. */
 const SUMMARY_PROJECTION = {
   authorId: 1,
   "live.revisionId": 1,
@@ -49,11 +52,31 @@ const SUMMARY_PROJECTION = {
   "live.contentWarnings": 1,
   "live.publishedAt": 1,
   "live.updatedAt": 1,
+  // Only the start of the body, and only of public posts: members-only text never reaches a card.
+  snippet: {
+    $cond: [
+      { $eq: ["$live.visibility", "public"] },
+      { $substrCP: [{ $ifNull: ["$liveText", ""] }, 0, SNIPPET_CHARS + 40] },
+      "",
+    ],
+  },
 } as const;
+
+/** Whitespace collapsed, cut at a word boundary. */
+export function toSnippet(text: string, max = SNIPPET_CHARS): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  if (flat.length <= max) return flat;
+  const cut = flat.slice(0, max);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s.,;:!?-]+$/, "")}…`;
+}
 
 async function toSummaries(docs: PublicDoc[]): Promise<PublicPostSummaryDTO[]> {
   const full = await toPublicDTOs(docs);
-  return full.map(({ doc: _doc, toc: _toc, wordCount: _words, ...summary }) => summary);
+  return full.map(({ doc: _doc, toc: _toc, wordCount: _words, ...summary }, i) => ({
+    ...summary,
+    snippet: toSnippet(docs[i]!.snippet ?? ""),
+  }));
 }
 
 async function toPublicDTOs(docs: PublicDoc[]): Promise<PublicPostDTO[]> {

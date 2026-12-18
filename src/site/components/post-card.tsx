@@ -53,6 +53,20 @@ function Cover({ post, className }: { post: PublicPostSummaryDTO; className?: st
   );
 }
 
+/**
+ * The line under a card's title: the author's excerpt when there is one, otherwise the
+ * opening of the story (one line, cut with an ellipsis).
+ */
+function Preview({ post, className = "" }: { post: PublicPostSummaryDTO; className?: string }) {
+  if (post.excerpt) return <p className={`text-muted-foreground ${className}`}>{post.excerpt}</p>;
+  if (!post.snippet) return null;
+  return (
+    <p className={`post-snippet line-clamp-1 text-muted-foreground ${className}`} data-testid="post-snippet">
+      {post.snippet}
+    </p>
+  );
+}
+
 /** One post in a list. The variant comes from the theme. */
 export function PostCard({
   post,
@@ -75,6 +89,7 @@ export function PostCard({
       return (
         <article className="flex flex-col gap-1">
           <h3 className={`text-lg font-semibold tracking-tight ${font}`}>{title}</h3>
+          <Preview post={post} className="text-sm" />
           <Meta post={post} />
         </article>
       );
@@ -93,7 +108,7 @@ export function PostCard({
           {post.featuredImage ? <Cover post={post} /> : <Meta post={post} />}
           <div className="flex flex-col gap-1.5">
             <h3 className={`text-xl font-semibold tracking-tight ${font}`}>{title}</h3>
-            {post.excerpt && <p className="text-muted-foreground">{post.excerpt}</p>}
+            <Preview post={post} />
           </div>
         </article>
       );
@@ -102,7 +117,7 @@ export function PostCard({
         <article className="post-card flex flex-col gap-3 rounded-[var(--radius)] border p-5">
           <Cover post={post} />
           <h3 className={`text-xl font-semibold tracking-tight ${font}`}>{title}</h3>
-          {post.excerpt && <p className="text-muted-foreground">{post.excerpt}</p>}
+          <Preview post={post} />
           <Meta post={post} />
         </article>
       );
