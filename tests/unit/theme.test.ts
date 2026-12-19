@@ -6,6 +6,7 @@ import { fontClass, themeCssVars, themeFrameProps, readableOn } from "@/modules/
 import { DEFAULT_PRESET, PRESETS, presetConfig } from "@/modules/themes/presets";
 import {
   contrastProblems,
+  blankSection,
   EMPTY_PALETTE,
   footerLine,
   SOCIAL_NETWORKS,
@@ -343,5 +344,66 @@ describe("theme footer (D3)", () => {
     expect(footerLine("", "Herons", 2027)).toBe("© 2027 Herons");
     expect(footerLine("{site} since 2019 – {year}", "Herons", 2027)).toBe("Herons since 2019 – 2027");
     expect(footerLine("Plain text", "Herons", 2027)).toBe("Plain text");
+  });
+});
+
+describe("homepage sections (D5)", () => {
+  const valid = presetConfig("tech-blog");
+  const withSections = (...sections: ReturnType<typeof blankSection>[]) => {
+    const c = structuredClone(valid);
+    c.homepage.sections = sections;
+    return themeConfigSchema.safeParse(c);
+  };
+  const paths = (r: ReturnType<typeof withSections>) => (r.success ? [] : r.error.issues.map((i) => i.path.join(".")));
+  const id = "a".repeat(24);
+
+  it("reads sections saved before D5 with every new option at its default", () => {
+    const legacy = structuredClone(valid) as unknown as { homepage: { sections: unknown[] } };
+    legacy.homepage.sections = [
+      { id: "latest", type: "latest", enabled: true, heading: "Latest", limit: 6, categoryId: null },
+    ];
+    const [s] = themeConfigSchema.parse(legacy).homepage.sections;
+    expect(s).toEqual(blankSection("latest", "latest", { heading: "Latest", limit: 6 }));
+  });
+
+  it("checks what each section type needs", () => {
+    expect(paths(withSections(blankSection("text", "t1")))).toEqual(["homepage.sections.0.text"]);
+    expect(withSections(blankSection("text", "t1", { heading: "Hi" })).success).toBe(true);
+    expect(
+      paths(withSections(blankSection("text", "t1", { heading: "Hi", button: { label: "Go", href: "" } }))),
+    ).toEqual(["homepage.sections.0.button.href"]);
+    expect(
+      withSections(blankSection("text", "t1", { heading: "Hi", button: { label: "Go", href: "javascript:x" } }))
+        .success,
+    ).toBe(false);
+    expect(paths(withSections(blankSection("posts", "p1")))).toEqual(["homepage.sections.0.postIds"]);
+    expect(withSections(blankSection("posts", "p1", { postIds: [id] })).success).toBe(true);
+    expect(withSections(blankSection("posts", "p1", { postIds: ["nope"] })).success).toBe(false);
+    const imageless = blankSection("text", "t1", { heading: "Hi" });
+    imageless.style.background = "image";
+    expect(paths(withSections(imageless))).toEqual(["homepage.sections.0.style.image"]);
+    expect(withSections(blankSection("divider", "d1")).success).toBe(true);
+  });
+
+  it("refuses duplicate ids, too many sections and bad columns", () => {
+    expect(withSections(blankSection("latest", "x"), blankSection("divider", "x")).success).toBe(false);
+    const many = Array.from({ length: 17 }, (_, i) => blankSection("divider", `d${i}`));
+    expect(withSections(...many).success).toBe(false);
+    const wide = blankSection("latest", "l1");
+    wide.style.columns = 5;
+    expect(withSections(wide).success).toBe(false);
+  });
+
+  it("presets keep the homepage sections", () => {
+    const current = structuredClone(valid);
+    current.homepage.sections = [blankSection("text", "t1", { heading: "Welcome" })];
+    expect(presetConfig("midnight", current).homepage).toEqual(current.homepage);
+  });
+
+  it("has CSS for every section background, spacing and card style", () => {
+    const css = readFileSync("src/app/globals.css", "utf8");
+    for (const b of ["tinted", "accent", "image"]) expect(css).toContain(`.site-section-${b}`);
+    for (const sp of ["compact", "roomy"]) expect(css).toContain(`.site-space-${sp}`);
+    for (const c of ["flat", "bordered", "raised"]) expect(css).toContain(`[data-section-cards="${c}"]`);
   });
 });

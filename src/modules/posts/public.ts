@@ -315,6 +315,16 @@ export async function listPublicPostsByIds(ids: string[], now = new Date()): Pro
   return valid.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
 }
 
+/** Ids and titles of public posts, newest first (choosing posts for homepage sections). */
+export async function listPublicPostOptions(limit = 500, now = new Date()): Promise<{ id: string; title: string }[]> {
+  const docs = await Posts()
+    .find(publicPostFilter(now), { "live.title": 1 })
+    .sort({ "live.publishedAt": -1, _id: -1 })
+    .limit(Math.min(Math.max(limit, 1), 1000))
+    .lean<{ _id: Types.ObjectId; live: { title: string } }[]>();
+  return docs.map((d) => ({ id: d._id.toString(), title: d.live.title }));
+}
+
 export interface PostAnalyticsRef {
   id: string;
   authorId: string;

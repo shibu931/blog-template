@@ -17,6 +17,7 @@ import { formatDateTime } from "@/lib/format";
 import { applyThemePresetAction, publishThemeAction, rollbackThemeAction, saveThemeDraftAction } from "../actions";
 import { ColorsEditor, LogoField } from "./branding-fields";
 import { AboutField, FooterColumnsEditor, SocialEditor } from "./footer-fields";
+import { HomeSectionsEditor } from "./home-sections";
 import { MenuEditor } from "./menu-fields";
 import {
   BUTTON_STYLES,
@@ -37,7 +38,6 @@ import {
   LOGO_SIZES,
   PRESET_LABELS,
   RADII,
-  SECTION_LABELS,
   THEME_PRESETS,
   themeConfigSchema,
   type ThemeAdminState,
@@ -119,10 +119,13 @@ const opts = (values: readonly string[], labels?: Record<string, string>) =>
 export function ThemeEditor({
   state,
   categories,
+  posts,
   canPublish,
 }: {
   state: ThemeAdminState;
   categories: { id: string; label: string }[];
+  /** Published posts, newest first, for hand-picked post sections. */
+  posts: { id: string; label: string }[];
   canPublish: boolean;
 }) {
   const router = useRouter();
@@ -144,7 +147,6 @@ export function ThemeEditor({
   });
   const footerLayout = useWatch({ control: form.control, name: "footer.layout" });
   const footerLinks = useFieldArray({ control: form.control, name: "footer.links" });
-  const sections = useFieldArray({ control: form.control, name: "homepage.sections" });
   const dirty = form.formState.isDirty;
 
   const run = (fn: () => Promise<{ ok: boolean; error?: { message: string } }>, done: string) =>
@@ -423,70 +425,13 @@ export function ThemeEditor({
         <Card>
           <CardHeader>
             <CardTitle as="h2">Homepage</CardTitle>
-            <CardDescription>Sections appear in this order. Empty sections are skipped.</CardDescription>
+            <CardDescription>
+              Sections appear in this order (drag the handle, or use the arrows). Sections with nothing to show are
+              skipped.
+            </CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            {sections.fields.map((f, i) => (
-              <fieldset key={f.id} className="flex flex-col gap-3 rounded-lg border p-4">
-                <legend className="px-1 text-sm font-medium">{SECTION_LABELS[f.type]}</legend>
-                <SwitchField control={form.control} name={`homepage.sections.${i}.enabled`} label="Show this section" />
-                <TextField
-                  control={form.control}
-                  name={`homepage.sections.${i}.heading`}
-                  label="Heading"
-                  maxLength={80}
-                />
-                <Controller
-                  control={form.control}
-                  name={`homepage.sections.${i}.limit`}
-                  render={({ field }) => (
-                    <Field>
-                      <FieldLabel htmlFor={`limit-${i}`}>How many</FieldLabel>
-                      <input
-                        id={`limit-${i}`}
-                        type="number"
-                        min={1}
-                        max={12}
-                        value={field.value}
-                        onChange={(e) => field.onChange(Number(e.target.value))}
-                        className="h-9 w-24 rounded-md border bg-background px-3 text-sm"
-                      />
-                    </Field>
-                  )}
-                />
-                {f.type === "category-feed" && (
-                  <SelectField
-                    control={form.control}
-                    name={`homepage.sections.${i}.categoryId`}
-                    label="Category"
-                    options={[
-                      { value: NONE, label: "Any category" },
-                      ...categories.map((c) => ({ value: c.id, label: c.label })),
-                    ]}
-                  />
-                )}
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={i === 0}
-                    onClick={() => sections.move(i, i - 1)}
-                  >
-                    Move up
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={i === sections.fields.length - 1}
-                    onClick={() => sections.move(i, i + 1)}
-                  >
-                    Move down
-                  </Button>
-                </div>
-              </fieldset>
-            ))}
+          <CardContent>
+            <HomeSectionsEditor control={form.control} categories={categories} posts={posts} />
           </CardContent>
         </Card>
 

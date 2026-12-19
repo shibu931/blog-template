@@ -9,6 +9,7 @@ import {
   getPublicPostBySlug,
   getRelatedPosts,
   listPublicPosts,
+  listPublicPostsByIds,
   searchPublicPosts,
   type PublicPostDTO,
   type PublicPostLookup,
@@ -72,6 +73,45 @@ export async function loadCategoryLinks(limit: number, minute: number): Promise<
     .map((c) => ({ name: c.name, path: c.path, count: counts.get(c.id) ?? 0 }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
     .slice(0, limit);
+}
+
+export interface CategoryTile extends CategoryLink {
+  description: string;
+}
+
+/**
+ * Category tiles: the chosen visible categories in the given order (empty choice: those with
+ * most posts). Chosen categories without public posts are still shown; others are skipped.
+ */
+export async function loadCategoryTiles(ids: string[], limit: number, minute: number): Promise<CategoryTile[]> {
+  "use cache";
+  cacheTag("posts", "taxonomy");
+  cacheLife("hours");
+  const [tree, counts] = await Promise.all([getCategoryTree(), getPublicCategoryCounts(at(minute))]);
+  const visible = flattenTree(tree).filter((c) => c.visibility === "public");
+  const tile = (c: (typeof visible)[number]): CategoryTile => ({
+    name: c.name,
+    path: c.path,
+    count: counts.get(c.id) ?? 0,
+    description: c.description,
+  });
+  if (ids.length > 0) {
+    const byId = new Map(visible.map((c) => [c.id, c]));
+    return ids.flatMap((id) => (byId.has(id) ? [tile(byId.get(id)!)] : []));
+  }
+  return visible
+    .filter((c) => (counts.get(c.id) ?? 0) > 0)
+    .map(tile)
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+    .slice(0, limit);
+}
+
+/** Chosen posts in the given order; posts that are not public (any more) are skipped. */
+export async function loadPostsByIds(ids: string[], minute: number): Promise<PublicPostSummaryDTO[]> {
+  "use cache";
+  cacheTag("posts", "taxonomy", "authors");
+  cacheLife("hours");
+  return listPublicPostsByIds(ids, at(minute));
 }
 
 export async function loadFeaturedAuthors(

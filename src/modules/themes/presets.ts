@@ -1,12 +1,7 @@
-import { EMPTY_PALETTE, type HomeSection, type ThemeConfig, type ThemePreset } from "./schemas";
+import { blankSection, EMPTY_PALETTE, type HomeSection, type ThemeConfig, type ThemePreset } from "./schemas";
 
-const section = (
-  id: string,
-  type: HomeSection["type"],
-  heading: string,
-  limit: number,
-  enabled = true,
-): HomeSection => ({ id, type, enabled, heading, limit, categoryId: null });
+const section = (id: string, type: HomeSection["type"], heading: string, limit: number, enabled = true): HomeSection =>
+  blankSection(type, id, { enabled, heading, limit });
 
 const header = (
   variant: ThemeConfig["header"]["variant"],
@@ -192,7 +187,7 @@ export const DEFAULT_PRESET: ThemePreset = "minimal-editorial";
 /** A copy of the preset that keeps the given site identity (name, description, logo). */
 /**
  * A preset's look on top of the site's content: the site identity, logo, menu, header button,
- * announcement and footer survive, so trying a preset never loses work.
+ * announcement, footer and homepage sections survive, so trying a preset never loses work.
  */
 export function presetConfig(preset: ThemePreset, current?: ThemeConfig): ThemeConfig {
   const config = structuredClone(PRESETS[preset]);
@@ -204,5 +199,6 @@ export function presetConfig(preset: ThemePreset, current?: ThemeConfig): ThemeC
   config.header.cta = keep.header.cta;
   config.header.announcement = keep.header.announcement;
   config.footer = keep.footer;
+  config.homepage = keep.homepage;
   return config;
 }

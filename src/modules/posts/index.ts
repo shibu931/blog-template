@@ -60,6 +60,7 @@ export {
   getPostAnalyticsRef,
   type PostAnalyticsRef,
   listPublicPostsByIds,
+  listPublicPostOptions,
   type PublicPostRef,
   type PublicListQuery,
   type PublicPostLookup,

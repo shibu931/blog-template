@@ -64,6 +64,8 @@ export interface RichEditorProps {
   disabled?: boolean;
   invalid?: boolean;
   describedBy?: string;
+  /** Accessible name of the writing area. */
+  label?: string;
   onEditor?: (editor: Editor | null) => void;
 }
 
@@ -80,6 +82,7 @@ export function RichEditor({
   disabled = false,
   invalid = false,
   describedBy,
+  label = "Post body",
   onEditor,
 }: RichEditorProps) {
   const [panel, setPanel] = useState<Panel>(null);
@@ -111,7 +114,7 @@ export function RichEditor({
         id,
         role: "textbox",
         "aria-multiline": "true",
-        "aria-label": "Post body",
+        "aria-label": label,
         ...(describedBy ? { "aria-describedby": describedBy } : {}),
         class: "article-body min-h-80 px-4 py-3 outline-none",
       },

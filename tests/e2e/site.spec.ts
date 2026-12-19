@@ -1,6 +1,9 @@
 import sharp from "sharp";
 import { E2E_ADMIN, expect, newClient, signIn, test, watchCspViolations, watchPageErrors } from "./helpers";
 
+// Both tests edit the one site theme, so they run one after the other.
+test.describe.configure({ mode: "serial" });
+
 test("an admin publishes a post and a theme; readers browse, search and follow the result", async ({ browser }) => {
   test.setTimeout(180_000);
   const stamp = Date.now().toString(36);
@@ -197,6 +200,133 @@ test("an admin publishes a post and a theme; readers browse, search and follow t
   const res = await anon.page.goto("/api/theme-preview?mode=on");
   expect(res?.status()).toBe(404);
   await anon.context.close();
+
+  expect(violations).toEqual([]);
+  expect(pageErrors).toEqual([]);
+  await readerCtx.close();
+  await adminCtx.close();
+});
+
+test("an admin publishes a page with a contact form and builds the homepage; a reader writes in", async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const stamp = Date.now().toString(36);
+  const pageTitle = `Visit the marsh ${stamp}`;
+  const slug = `visit-the-marsh-${stamp}`;
+  const sender = `Reader ${stamp}`;
+
+  const { context: adminCtx, page: admin } = await newClient(browser);
+  await signIn(admin, E2E_ADMIN.username, E2E_ADMIN.password, "/admin");
+
+  // Addresses the site itself uses are refused.
+  await admin.goto("/admin/pages/new");
+  await admin.getByLabel("Title", { exact: true }).fill("Search");
+  await admin.getByLabel("Address", { exact: true }).fill("search");
+  await admin.getByRole("button", { name: "Create page" }).click();
+  await expect(admin.getByText("That address belongs to the site itself.")).toBeVisible();
+
+  // A page with a contact form: the address follows the title, publish, then one click adds it
+  // to the header menu draft.
+  await admin.goto("/admin/pages/new");
+  await admin.getByLabel("Title", { exact: true }).fill(pageTitle);
+  await expect(admin.getByLabel("Address", { exact: true })).toHaveValue(slug);
+  await admin.getByRole("textbox", { name: "Page content" }).click();
+  await admin.keyboard.type("Find us at the end of the boardwalk.");
+  await admin.getByRole("switch", { name: "Show a contact form below the content" }).check();
+  await admin.getByRole("button", { name: "Create page" }).click();
+  await expect(admin).toHaveURL(/\/admin\/pages\/[a-f0-9]{24}$/);
+  await admin.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(admin.getByText(`Published at /${slug}.`)).toBeVisible();
+  await admin.getByRole("button", { name: "Add to header menu" }).click();
+  await expect(admin.getByText("Added to the header menu draft.")).toBeVisible();
+
+  // Homepage: a text section with a button on the accent colour, then the latest posts, then a
+  // divider. Presets keep the sections, so clear earlier runs first. The divider is added before
+  // the posts and moved down.
+  await admin.goto("/admin/theme");
+  // Retried: clicks before the editor has hydrated do nothing.
+  const removeFirst = admin.getByRole("button", { name: "Remove section 1" });
+  await expect(async () => {
+    if ((await removeFirst.count()) > 0) await removeFirst.click();
+    await expect(removeFirst).toHaveCount(0, { timeout: 500 });
+  }).toPass();
+  let added = 0;
+  const addSection = async (label: string) => {
+    added++;
+    const group = admin.getByRole("group", { name: `Section ${added}: ${label}` });
+    await expect(async () => {
+      await admin.getByRole("combobox", { name: "New section" }).click();
+      await admin.getByRole("option", { name: label, exact: true }).click();
+      await admin.getByRole("button", { name: "Add section" }).click();
+      await expect(group).toBeVisible({ timeout: 1000 });
+    }).toPass();
+  };
+  await addSection("Text and button");
+  const text = admin.getByRole("group", { name: "Section 1: Text and button" });
+  await text.getByLabel("Heading", { exact: true }).fill(`Come and visit ${stamp}`);
+  await text.getByLabel("Text", { exact: true }).fill("Herons nest here every spring.\n\nBring binoculars.");
+  await text.getByLabel("Button text (optional)").fill("Write to us");
+  await text.getByLabel("Button link").fill(`/${slug}`);
+  await text.getByText("Look of this section").click();
+  await text.getByRole("combobox", { name: "Background", exact: true }).click();
+  await admin.getByRole("option", { name: "Accent color" }).click();
+  await addSection("Spacer or divider");
+  await addSection("Latest posts");
+  await admin.getByRole("button", { name: "Move section 2 down" }).click();
+  await expect(admin.getByRole("group", { name: "Section 2: Latest posts" })).toBeVisible();
+  await admin.getByRole("button", { name: "Save draft" }).click();
+  await expect(admin.getByText("Draft saved.")).toBeVisible();
+  await admin.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(admin.getByText("Theme published.")).toBeVisible();
+
+  // A reader sees the sections in order and follows the button and menu to the page.
+  const { context: readerCtx, page: reader } = await newClient(browser);
+  const violations = watchCspViolations(reader);
+  const pageErrors = watchPageErrors(reader);
+  await reader.goto("/");
+  const sections = reader.locator(".site-section");
+  await expect(sections).toHaveCount(3);
+  await expect(sections.nth(0)).toHaveClass(/site-section-accent/);
+  await expect(sections.nth(0)).toContainText(`Come and visit ${stamp}`);
+  await expect(sections.nth(0).locator("p.site-section-text")).toHaveCount(2);
+  await expect(sections.nth(2).locator("hr.site-divider")).toHaveCount(1);
+  await expect(reader.getByRole("navigation", { name: "Main" }).getByRole("link", { name: pageTitle })).toHaveAttribute(
+    "href",
+    `/${slug}`,
+  );
+  await sections.nth(0).getByRole("link", { name: "Write to us" }).click();
+  await expect(reader).toHaveURL(new RegExp(`/${slug}$`));
+  await expect(reader.getByRole("heading", { name: pageTitle, level: 1 })).toBeVisible();
+  await expect(reader.getByText("Find us at the end of the boardwalk.")).toBeVisible();
+
+  // The contact form. Forms sent within a few seconds of opening count as automated.
+  const form = reader.getByRole("form", { name: "Contact" });
+  await form.getByLabel("Your name").fill(sender);
+  await form.getByLabel("Your email").fill("reader@example.com");
+  await form.getByLabel("Subject (optional)").fill("Boardwalk hours");
+  await form.getByLabel("Message").fill("When does the boardwalk open in April?");
+  await reader.waitForTimeout(3_200);
+  await form.getByRole("button", { name: "Send message" }).click();
+  await expect(reader.getByText("Thank you, your message was sent.")).toBeVisible();
+
+  // The message waits in the admin inbox; opening it marks it read; it can be archived.
+  await admin.goto("/admin/messages");
+  const row = admin.getByRole("link", { name: new RegExp(sender) });
+  await expect(row.getByRole("img", { name: "Unread" })).toBeVisible();
+  await row.click();
+  await expect(admin.getByText("When does the boardwalk open in April?")).toBeVisible();
+  await expect(admin.getByRole("link", { name: /Reply by email/ })).toHaveAttribute(
+    "href",
+    /^mailto:reader@example\.com/,
+  );
+  await admin.getByRole("button", { name: "Archive" }).click();
+  await expect(admin.getByText("Archived.")).toBeVisible();
+  await admin.goto("/admin/messages?box=archived");
+  await expect(admin.getByRole("link", { name: new RegExp(sender) })).toBeVisible();
+  await expect(admin.getByRole("link", { name: new RegExp(sender) }).getByRole("img", { name: "Unread" })).toHaveCount(
+    0,
+  );
 
   expect(violations).toEqual([]);
   expect(pageErrors).toEqual([]);

@@ -21,17 +21,19 @@ import {
   type ThemeLogo,
 } from "../shared";
 
-/** Picks a library image as a logo; the server re-reads its size on save. */
+/** Picks a library image (a logo, or a section background); the server re-reads its size on save. */
 export function LogoField({
   control,
   name,
   label,
   description,
+  emptyText = "No logo",
 }: {
   control: Control<ThemeConfigInput>;
-  name: "branding.logo" | "branding.logoDark";
+  name: "branding.logo" | "branding.logoDark" | `homepage.sections.${number}.style.image`;
   label: string;
   description?: string;
+  emptyText?: string;
 }) {
   const [picking, setPicking] = useState(false);
   return (
@@ -78,7 +80,7 @@ export function LogoField({
                   </div>
                 ) : (
                   <div className="flex h-16 w-40 items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground">
-                    No logo
+                    {emptyText}
                   </div>
                 )}
                 <div className="flex flex-col gap-1">

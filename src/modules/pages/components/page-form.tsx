@@ -106,6 +106,7 @@ export function PageForm({ page, canHtmlBlock }: { page?: PageAdminDTO; canHtmlB
                 <FieldLabel htmlFor="page-body">Content</FieldLabel>
                 <RichEditor
                   id="page-body"
+                  label="Page content"
                   value={field.value as PostDocument | undefined}
                   onChange={field.onChange}
                   mode={mode}

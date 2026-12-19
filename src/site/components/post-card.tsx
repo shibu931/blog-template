@@ -124,17 +124,33 @@ export function PostCard({
   }
 }
 
+/** Grid classes for a chosen number of columns (literal, so Tailwind sees them). */
+export const COLUMN_CLASSES: Record<1 | 2 | 3 | 4, string> = {
+  1: "grid gap-6",
+  2: "grid gap-6 sm:grid-cols-2",
+  3: "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+  4: "grid gap-6 sm:grid-cols-2 lg:grid-cols-4",
+};
+
 export function PostList({
   posts,
   variant,
   headingFont,
+  columns = null,
 }: {
   posts: PublicPostSummaryDTO[];
   variant: Variant;
   headingFont?: HeadingFont;
+  /** A fixed number of columns (homepage sections); null keeps the variant's own layout. */
+  columns?: 1 | 2 | 3 | 4 | null;
 }) {
+  const layout = columns
+    ? COLUMN_CLASSES[columns]
+    : variant === "classic"
+      ? "grid gap-4 sm:grid-cols-2"
+      : "flex flex-col gap-6";
   return (
-    <ul className={variant === "classic" ? "grid gap-4 sm:grid-cols-2" : "flex flex-col gap-6"}>
+    <ul className={layout}>
       {posts.map((post) => (
         <li key={post.id}>
           <PostCard post={post} variant={variant} headingFont={headingFont} />

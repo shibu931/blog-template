@@ -165,7 +165,7 @@ export async function updateMedia(actor: Actor, input: unknown): Promise<MediaDT
  */
 export async function deleteMedia(actor: Actor, id: string, usedByPosts: number, usedAsLogo = false): Promise<void> {
   const doc = await loadManageable(actor, id);
-  if (usedAsLogo) throw errors.conflict("This image is the site logo. Choose another logo in Theme first.");
+  if (usedAsLogo) throw errors.conflict("The theme uses this image (as the logo or a homepage background). Choose another image in Theme first.");
   if (usedByPosts > 0) {
     throw errors.conflict(
       `This image is used in ${usedByPosts} post${usedByPosts === 1 ? "" : "s"}. Remove it there first.`,

@@ -81,12 +81,21 @@ export async function getThemeAdminState(actor: Actor): Promise<ThemeAdminState>
 
 const LOGO_SLOTS = ["logo", "logoDark"] as const;
 
+/** Every library image the theme uses: logos and section backgrounds. */
+function themeMediaIds(config: ThemeConfig): string[] {
+  return [
+    ...LOGO_SLOTS.flatMap((k) => (config.branding[k] ? [config.branding[k].mediaId] : [])),
+    ...config.homepage.sections.flatMap((s) => (s.style.image ? [s.style.image.mediaId] : [])),
+  ];
+}
+
 /**
- * Logos must be library images; their stored size is taken from the library (never from the
- * client). `strict` refuses a missing image; otherwise (restoring an old version) it is dropped.
+ * Logos and section images must be library images; their stored size is taken from the
+ * library (never from the client). `strict` refuses a missing image; otherwise (restoring an
+ * old version) it is dropped.
  */
-async function resolveLogos(config: ThemeConfig, strict: boolean): Promise<ThemeConfig> {
-  const ids = LOGO_SLOTS.flatMap((k) => (config.branding[k] ? [config.branding[k].mediaId] : []));
+async function resolveMedia(config: ThemeConfig, strict: boolean): Promise<ThemeConfig> {
+  const ids = themeMediaIds(config);
   if (ids.length === 0) return config;
   const media = await getMediaByIds(ids);
   const branding = { ...config.branding };
@@ -105,15 +114,36 @@ async function resolveLogos(config: ThemeConfig, strict: boolean): Promise<Theme
     }
     branding[slot] = { mediaId: m.id, width: m.width, height: m.height };
   }
-  return { ...config, branding };
+  const sections = config.homepage.sections.map((s, i) => {
+    const image = s.style.image;
+    if (!image) return s;
+    const m = media.get(image.mediaId);
+    if (!m) {
+      if (strict) {
+        throw errors.validation("A section's background image is no longer in the media library.", {
+          [`homepage.sections.${i}.style.image`]: ["Choose another image."],
+        });
+      }
+      return {
+        ...s,
+        style: {
+          ...s.style,
+          image: null,
+          background: s.style.background === "image" ? ("plain" as const) : s.style.background,
+        },
+      };
+    }
+    return { ...s, style: { ...s.style, image: { mediaId: m.id, width: m.width, height: m.height } } };
+  });
+  return { ...config, branding, homepage: { ...config.homepage, sections } };
 }
 
-/** True when the draft or live theme uses the image as a logo (the library refuses to delete it). */
+/** True when the draft or live theme uses the image (logo or section background); the library then refuses to delete it. */
 export async function isMediaUsedByTheme(mediaId: string): Promise<boolean> {
   const doc = await loadDoc();
   return [doc?.draft, doc?.published].some((raw) => {
     const config = parseConfig(raw);
-    return !!config && LOGO_SLOTS.some((k) => config.branding[k]?.mediaId === mediaId);
+    return !!config && themeMediaIds(config).includes(mediaId);
   });
 }
 
@@ -125,12 +155,19 @@ async function validateReferences(config: ThemeConfig): Promise<void> {
         [`homepage.sections.${i}.categoryId`]: ["Choose an existing category."],
       });
     }
+    for (const id of s.categoryIds) {
+      if (!(await categoryExists(id))) {
+        throw errors.validation("A section refers to a category that doesn't exist.", {
+          [`homepage.sections.${i}.categoryIds`]: ["Remove the category that no longer exists."],
+        });
+      }
+    }
   }
 }
 
 export async function saveThemeDraft(actor: Actor, input: unknown): Promise<ThemeConfig> {
   requireEdit(actor);
-  const config = await resolveLogos(themeConfigSchema.parse(input), true);
+  const config = await resolveMedia(themeConfigSchema.parse(input), true);
   await validateReferences(config);
   await Themes().updateOne({ key: KEY }, { $set: { draft: config }, $setOnInsert: { key: KEY } }, { upsert: true });
   await recordAudit({ actor, action: "theme.draft_saved", targetType: "theme", targetId: KEY });
@@ -181,7 +218,7 @@ export async function publishTheme(actor: Actor): Promise<{ version: number }> {
     const doc = await Themes().findOne({ key: KEY }).session(session).lean<ThemeDoc>();
     const parsed = parseConfig(doc?.draft);
     if (!parsed) throw errors.unprocessable("There is no draft to publish.");
-    const config = await resolveLogos(parsed, true);
+    const config = await resolveMedia(parsed, true);
     await validateReferences(config);
     const version = (doc?.version ?? 0) + 1;
     await Themes().updateOne(
@@ -217,7 +254,7 @@ export async function rollbackTheme(actor: Actor, input: unknown): Promise<{ ver
     const entry = doc?.versions.find((v) => v.version === target);
     const parsed = entry ? parseConfig(entry.config) : null;
     if (!doc || !parsed) throw errors.notFound("That version isn't available.");
-    const config = await resolveLogos(parsed, false);
+    const config = await resolveMedia(parsed, false);
     const version = doc.version + 1;
     await Themes().updateOne(
       { key: KEY },

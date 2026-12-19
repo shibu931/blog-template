@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/shared/page-header";
 import { flattenTree, getCategoryTree } from "@/modules/categories";
+import { listPublicPostOptions } from "@/modules/posts";
 import { can } from "@/modules/rbac";
 import { getThemeAdminState } from "@/modules/themes";
 import { ThemeEditor } from "@/modules/themes/components/theme-editor";
@@ -11,7 +12,12 @@ export const metadata: Metadata = { title: "Theme" };
 
 export default async function ThemePage() {
   const { actor } = await requireAdminPage("theme.edit");
-  const [state, tree] = await Promise.all([getThemeAdminState(actor), getCategoryTree()]);
+  const [state, tree, postOptions] = await Promise.all([
+    getThemeAdminState(actor),
+    getCategoryTree(),
+    listPublicPostOptions(),
+  ]);
+  const posts = postOptions.map((p) => ({ id: p.id, label: p.title }));
   const categories = flattenTree(tree).map((c) => ({ id: c.id, label: c.breadcrumb.join(" › ") }));
   return (
     <>
@@ -25,6 +31,7 @@ export default async function ThemePage() {
         key={createHash("sha1").update(JSON.stringify(state.draft)).digest("hex")}
         state={state}
         categories={categories}
+        posts={posts}
         canPublish={can(actor, "theme.publish")}
       />
     </>

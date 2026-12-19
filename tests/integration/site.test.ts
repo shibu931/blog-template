@@ -27,6 +27,7 @@ import {
   getPublishedTheme,
   getThemeAdminState,
   isMediaUsedByTheme,
+  blankSection,
   presetConfig,
   publishTheme,
   rollbackTheme,
@@ -207,6 +208,24 @@ describe("theme service", () => {
     const foreign = structuredClone(config);
     foreign.footer.social = [{ network: "instagram", url: "https://instagram.example.net/herons" }];
     await expect(saveThemeDraft(admin, foreign)).rejects.toThrow(/Instagram address/);
+  });
+
+  it("stores homepage sections with a background image and category choices, and protects the image", async () => {
+    const admin = await writer("admin");
+    const media = await logoImage(admin, 1600, 900);
+    const cat = await createCategory(admin, { name: "Birds" });
+    const config = presetConfig("docs");
+    const text = blankSection("text", "intro", { heading: "Welcome", text: "Field notes." });
+    text.style = { ...text.style, background: "image", image: { mediaId: media.id, width: 1, height: 1 } };
+    config.homepage.sections = [text, blankSection("category-grid", "cats", { categoryIds: [cat.id] })];
+    const saved = await saveThemeDraft(admin, config);
+    expect(saved.homepage.sections[0]!.style.image).toEqual({ mediaId: media.id, width: 1600, height: 900 });
+    expect(await isMediaUsedByTheme(media.id)).toBe(true);
+    await expect(deleteMedia(admin, media.id, 0, true)).rejects.toMatchObject({ code: "CONFLICT" });
+
+    const missing = structuredClone(config);
+    missing.homepage.sections[1]!.categoryIds = ["b".repeat(24)];
+    await expect(saveThemeDraft(admin, missing)).rejects.toThrow(/category that doesn't exist/);
   });
 
   it("falls back to the default when stored data is invalid", async () => {

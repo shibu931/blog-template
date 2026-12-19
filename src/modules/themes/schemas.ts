@@ -186,15 +186,51 @@ export function footerLine(text: string, siteName: string, year: number): string
 export const MAX_MENU_ITEMS = 8;
 export const MAX_SUBMENU_ITEMS = 8;
 export const CARD_VARIANTS = ["classic", "horizontal", "compact", "text"] as const;
-export const SECTION_TYPES = ["hero", "latest", "category-feed", "popular-categories", "featured-authors"] as const;
+export const SECTION_TYPES = [
+  "hero",
+  "latest",
+  "category-feed",
+  "popular-categories",
+  "featured-authors",
+  "text",
+  "posts",
+  "category-grid",
+  "divider",
+] as const;
+export type SectionType = (typeof SECTION_TYPES)[number];
 
-export const SECTION_LABELS: Record<(typeof SECTION_TYPES)[number], string> = {
+export const SECTION_LABELS: Record<SectionType, string> = {
   hero: "Hero (newest post)",
   latest: "Latest posts",
   "category-feed": "Category feed",
-  "popular-categories": "Categories",
+  "popular-categories": "Categories (chips)",
   "featured-authors": "Authors",
+  text: "Text and button",
+  posts: "Hand-picked posts",
+  "category-grid": "Category grid",
+  divider: "Spacer or divider",
 };
+export const MAX_HOME_SECTIONS = 16;
+export const SECTION_BACKGROUNDS = ["plain", "tinted", "accent", "image"] as const;
+export const SECTION_BACKGROUND_LABELS: Record<(typeof SECTION_BACKGROUNDS)[number], string> = {
+  plain: "Plain",
+  tinted: "Tinted",
+  accent: "Accent color",
+  image: "Image",
+};
+export const SECTION_SPACINGS = ["compact", "normal", "roomy"] as const;
+export const SECTION_ALIGNS = ["left", "center"] as const;
+/** Section card style: "theme" follows the theme's card style. */
+export const SECTION_CARD_STYLES = ["theme", "flat", "bordered", "raised"] as const;
+export const DIVIDER_STYLES = ["line", "space"] as const;
+/** Types whose content is a grid, so the number of columns applies. */
+export const SECTION_COLUMN_TYPES: readonly SectionType[] = [
+  "latest",
+  "category-feed",
+  "posts",
+  "category-grid",
+  "featured-authors",
+];
 
 const objectId = z.string().regex(/^[a-f0-9]{24}$/, "Invalid id.");
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a color like #2563eb.");
@@ -391,16 +427,73 @@ const announcementSchema = z
       ctx.addIssue({ code: "custom", path: ["href"], message: "Enter where the link goes, or clear the link text." });
   });
 
-export const homeSectionSchema = z.object({
-  id: z.string().regex(/^[a-z0-9-]{1,30}$/),
-  type: z.enum(SECTION_TYPES),
-  enabled: z.boolean(),
-  heading: z.string().trim().max(80).default(""),
-  limit: z.number().int().min(1).max(12),
-  /** `category-feed` only. */
-  categoryId: objectId.nullable().default(null),
+/** Look of one homepage section. Older themes read as plain sections that follow the theme. */
+const sectionStyleSchema = z.object({
+  cardStyle: z.enum(SECTION_CARD_STYLES).default("theme"),
+  /** Columns for grids; null lets the layout decide. */
+  columns: z.number().int().min(1).max(4).nullable().default(null),
+  background: z.enum(SECTION_BACKGROUNDS).default("plain"),
+  /** Library image for the `image` background; its size comes from the library on save. */
+  image: logoSchema,
+  spacing: z.enum(SECTION_SPACINGS).default("normal"),
+  align: z.enum(SECTION_ALIGNS).default("left"),
 });
+
+export const homeSectionSchema = z
+  .object({
+    id: z.string().regex(/^[a-z0-9-]{1,30}$/),
+    type: z.enum(SECTION_TYPES),
+    enabled: z.boolean(),
+    heading: z.string().trim().max(80).default(""),
+    limit: z.number().int().min(1).max(12),
+    /** `category-feed` only. */
+    categoryId: objectId.nullable().default(null),
+    /** `text`: a short paragraph (blank lines start new paragraphs). */
+    text: z.string().trim().max(1000).default(""),
+    /** `text`: an optional button. */
+    button: z.object({ label: z.string().trim().max(30).default(""), href: optionalLink }).prefault({}),
+    /** `posts`: chosen posts, in order. */
+    postIds: z.array(objectId).max(12).default([]),
+    /** `category-grid`: chosen categories; empty shows the categories with most posts. */
+    categoryIds: z.array(objectId).max(12).default([]),
+    /** `divider`: a line, or empty space only. */
+    divider: z.enum(DIVIDER_STYLES).default("line"),
+    style: sectionStyleSchema.prefault({}),
+  })
+  .superRefine((s, ctx) => {
+    if (s.type === "text" && !s.heading && !s.text)
+      ctx.addIssue({ code: "custom", path: ["text"], message: "Add a heading or some text." });
+    if (s.type === "text" && !!s.button.label !== !!s.button.href)
+      ctx.addIssue({
+        code: "custom",
+        path: ["button", s.button.label ? "href" : "label"],
+        message: s.button.label ? "Enter where the button goes." : "Enter the button text.",
+      });
+    if (s.type === "posts" && s.postIds.length === 0)
+      ctx.addIssue({ code: "custom", path: ["postIds"], message: "Choose at least one post." });
+    if (s.style.background === "image" && !s.style.image)
+      ctx.addIssue({ code: "custom", path: ["style", "image"], message: "Choose a background image." });
+  });
 export type HomeSection = z.infer<typeof homeSectionSchema>;
+
+/** A new section of `type` with every option at its default. */
+export function blankSection(type: SectionType, id: string, overrides: Partial<HomeSection> = {}): HomeSection {
+  return {
+    id,
+    type,
+    enabled: true,
+    heading: "",
+    limit: 6,
+    categoryId: null,
+    text: "",
+    button: { label: "", href: "" },
+    postIds: [],
+    categoryIds: [],
+    divider: "line",
+    style: { cardStyle: "theme", columns: null, background: "plain", image: null, spacing: "normal", align: "left" },
+    ...overrides,
+  };
+}
 
 export const themeConfigSchema = z
   .object({
@@ -446,7 +539,12 @@ export const themeConfigSchema = z
       announcement: announcementSchema.prefault({}),
     }),
     navigation: z.array(menuItem).max(MAX_MENU_ITEMS),
-    homepage: z.object({ sections: z.array(homeSectionSchema).max(10) }),
+    homepage: z.object({
+      sections: z
+        .array(homeSectionSchema)
+        .max(MAX_HOME_SECTIONS)
+        .refine((list) => new Set(list.map((x) => x.id)).size === list.length, "Each section needs its own id."),
+    }),
     listing: z.object({ cardVariant: z.enum(CARD_VARIANTS), perPage: z.number().int().min(6).max(24) }),
     article: z.object({
       showToc: z.boolean(),

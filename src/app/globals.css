@@ -623,6 +623,124 @@
 }
 
 /*
+ * Homepage sections (D5): spacing, backgrounds and a card style per section. Unlayered and
+ * after the theme-wide card rules, so a section's own card style wins over the theme's.
+ */
+.site-frame .site-section {
+  padding-block: 1.5rem;
+}
+.site-frame .site-section.site-space-compact {
+  padding-block: 0.5rem;
+}
+.site-frame .site-section.site-space-roomy {
+  padding-block: 3.5rem;
+}
+.site-frame .site-section-tinted,
+.site-frame .site-section-accent,
+.site-frame .site-section-image {
+  padding-inline: clamp(1rem, 4vw, 2.5rem);
+  border-radius: calc(var(--radius) + 6px);
+  margin-block: 0.5rem;
+}
+.site-frame .site-section-tinted.site-space-normal,
+.site-frame .site-section-accent.site-space-normal,
+.site-frame .site-section-image.site-space-normal {
+  padding-block: 2.5rem;
+}
+.site-frame .site-section-tinted.site-space-compact,
+.site-frame .site-section-accent.site-space-compact,
+.site-frame .site-section-image.site-space-compact {
+  padding-block: 1.25rem;
+}
+.site-frame .site-section-tinted.site-space-roomy,
+.site-frame .site-section-accent.site-space-roomy,
+.site-frame .site-section-image.site-space-roomy {
+  padding-block: 4.5rem;
+}
+.site-frame .site-section-tinted {
+  background: color-mix(in oklab, var(--primary) 9%, var(--background));
+}
+.site-frame .site-section-accent {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.site-frame .site-section-image {
+  background:
+    linear-gradient(rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.55)),
+    var(--section-image) center / cover no-repeat;
+  color: #fff;
+}
+.site-frame .site-section-accent .site-section-head .text-muted-foreground,
+.site-frame .site-section-image .site-section-head .text-muted-foreground {
+  color: inherit;
+}
+/* Lists on accent and image backgrounds sit on a panel in page colours, so cards stay readable. */
+.site-frame .site-section-accent .site-section-panel,
+.site-frame .site-section-image .site-section-panel {
+  padding: 1rem;
+  border-radius: var(--radius);
+  background: var(--background);
+  color: var(--foreground);
+}
+.site-frame .site-section-center .site-section-head {
+  align-items: center;
+  text-align: center;
+}
+.site-frame .site-section-center .site-section-text {
+  margin-inline: auto;
+}
+.site-frame .site-divider {
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.site-frame .site-section[data-section-cards="flat"] .post-card,
+.site-frame .site-section[data-section-cards="flat"] .site-tile {
+  border-color: transparent;
+  background: color-mix(in oklab, var(--muted) 55%, transparent);
+  box-shadow: none;
+}
+.site-frame .site-section[data-section-cards="raised"] .post-card,
+.site-frame .site-section[data-section-cards="raised"] .site-tile {
+  border-color: transparent;
+  background: var(--card);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.06),
+    0 10px 30px -14px rgb(0 0 0 / 0.3);
+}
+.site-frame .site-section[data-section-cards="bordered"] .post-card,
+.site-frame .site-section[data-section-cards="bordered"] .site-tile {
+  border-color: var(--border);
+  background: none;
+  box-shadow: none;
+}
+.site-frame.dark .site-section[data-section-cards="bordered"] .post-card {
+  background: linear-gradient(160deg, color-mix(in oklab, var(--card) 92%, var(--primary)), var(--card));
+}
+.site-frame:not(.dark) .site-section[data-section-cards="flat"] .post-card:hover,
+.site-frame:not(.dark) .site-section[data-section-cards="bordered"] .post-card:hover,
+.site-frame:not(.dark) .site-section[data-section-cards="flat"] .post-card:focus-within,
+.site-frame:not(.dark) .site-section[data-section-cards="bordered"] .post-card:focus-within {
+  transform: none;
+  box-shadow: none;
+}
+.site-frame:not(.dark) .site-section[data-section-cards="raised"] .post-card:hover,
+.site-frame:not(.dark) .site-section[data-section-cards="raised"] .post-card:focus-within {
+  transform: translateY(-3px);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.06),
+    0 18px 40px -16px rgb(0 0 0 / 0.38);
+}
+.site-frame .site-section[data-section-cards="flat"] .post-card-horizontal,
+.site-frame .site-section[data-section-cards="raised"] .post-card-horizontal {
+  padding: 1rem;
+  border-radius: var(--radius);
+}
+.site-frame .site-section[data-section-cards="bordered"] .post-card-horizontal {
+  padding: 0;
+}
+
+/*
  * Theme button shape. Unlayered on purpose: it must beat the `rounded-*` utility the shared
  * Button component carries (utilities outrank every @layer components rule).
  */
